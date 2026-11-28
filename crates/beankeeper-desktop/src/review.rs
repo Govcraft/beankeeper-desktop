@@ -723,6 +723,18 @@ fn render_detail(
             )?;
         }
         ReviewProposal::Document(proposal) => {
+            let scope = Company::bind(db.read(), company.clone())?;
+            if let Some(terms) = proposal.issuance_terms(&scope)? {
+                let draft = serde_json::to_string_pretty(&terms)
+                    .map_err(|error| CliError::General(error.to_string()))?;
+                write_markup!(
+                    html,
+                    "<section><h2>{} {}</h2><h3>Frozen draft terms</h3><pre>{}</pre></section>",
+                    terms.kind,
+                    terms.number,
+                    &draft
+                );
+            }
             proposed_detail(
                 html,
                 company,
