@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Name the Desktop licensor as DIAM General Services LLC, doing business as Beankeeper, in the license agreement.
+
 ## [1.0.4] - 2026-11-27
 
 - Adopt Beankeeper core 0.41.0, including cross-company statements before eliminations and atomic MCP journal imports with previews and retry references.
