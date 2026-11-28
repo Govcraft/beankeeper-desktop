@@ -165,6 +165,7 @@ pub enum ServiceError {
     Setup(Box<setup::SetupError>),
     /// The extension's private installer failed.
     ExtensionInstall,
+    ExtensionUpgrade,
     /// Desktop hosting failed.
     Desktop(Box<crate::DesktopError>),
     /// A live authenticated server did not become ready in time.
@@ -223,6 +224,7 @@ impl ServiceError {
             Self::EndpointMcp(error) => error.diagnostic_code(),
             Self::Setup(_) => "SERVICE_SETUP",
             Self::ExtensionInstall => "EXTENSION_INSTALL_FAILED",
+            Self::ExtensionUpgrade => "EXTENSION_UPGRADE_FAILED",
             Self::Desktop(_) => "SERVICE_HOST",
             Self::NotReady => "SERVICE_NOT_READY",
         }
@@ -251,6 +253,7 @@ impl fmt::Display for ServiceError {
             Self::EndpointMcp(error) => error.fmt(f),
             Self::Setup(error) => write!(f, "{error}"),
             Self::ExtensionInstall => f.write_str("Beankeeper could not set up local hosting for the extension. Check the extension log and unlock your OS keychain before trying again."),
+            Self::ExtensionUpgrade => f.write_str("Claude loaded the new extension, but its Beankeeper service did not switch to the new version."),
             Self::Desktop(error) => write!(f, "{error}"),
             Self::NotReady => f.write_str("service did not become ready; inspect the private service log and run `bk service status --json`"),
         }
