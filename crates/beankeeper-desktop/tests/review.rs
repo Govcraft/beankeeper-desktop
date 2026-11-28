@@ -651,6 +651,94 @@ fn revoking_the_server_human_credential_prevents_browser_approval() -> TestResul
 }
 
 #[test]
+fn managed_agent_bookkeeping_changes_are_visible_and_resolvable_in_browser() -> TestResult {
+    use beankeeper_cli::identity::WriteMode;
+    use secrecy::ExposeSecret as _;
+    use serde_json::json;
+
+    let fixture = ReviewFixture::new()?;
+    let db = fixture.ledger.db()?;
+    let agent = Granted::<Admin>::with_db(&db, fixture.ledger.owner(), |grant| {
+        identity::issue_credential_with_mode(
+            grant,
+            &IssueRequest {
+                name: "review_bookkeeping",
+                capabilities: &["ledger/read".into(), "ledger/propose".into()],
+                ttl: Duration::from_hours(1),
+                public_key: None,
+                generate_key: true,
+            },
+            WriteMode::ProposeOnly,
+        )
+    })?;
+    let token = agent.token().expose_secret();
+    let mut server = Server::start(&fixture.ledger, &["serve"], None)?;
+    server.initialize(Some(token))?;
+    let create = |name: &str| -> TestResult<Value> {
+        let reply = common::rpc(server.request(
+            "tools/call",
+            json!({"name":"counterparty_create","arguments":{"company":"acme","name":name,"role":"customer"}}),
+            Some(token),
+        )?)?;
+        assert_ne!(reply["result"]["isError"], true, "{reply}");
+        Ok(reply["result"]["structuredContent"].clone())
+    };
+    let approved_request = create("Example <customer>")?;
+    let rejected_request = create("Duplicate customer")?;
+    assert_eq!(approved_request["status"], "pending");
+    assert_eq!(rejected_request["status"], "pending");
+    let approve = approved_request["proposal_id"]
+        .as_str()
+        .ok_or("approval proposal ID")?;
+    let reject = rejected_request["proposal_id"]
+        .as_str()
+        .ok_or("rejection proposal ID")?;
+    server.pair()?;
+
+    let html = queue(&server)?;
+    assert!(html.contains(approve));
+    assert!(html.contains(reject));
+    let detail = |id| -> TestResult<String> {
+        Ok(server
+            .client
+            .get(format!("{}/review/{id}?company=acme", server.base))
+            .send()?
+            .error_for_status()?
+            .text()?)
+    };
+    let first = detail(approve)?;
+    assert!(first.contains("Create a customer or vendor"));
+    assert!(first.contains("Example &lt;customer&gt;"));
+    assert!(!first.contains("Example <customer>"));
+    assert_eq!(
+        decision(&server, approve, "approve", csrf(&first)?)
+            .send()?
+            .status(),
+        303
+    );
+    assert_eq!(
+        decision(&server, reject, "reject", csrf(&html)?)
+            .send()?
+            .status(),
+        303
+    );
+    let html = queue(&server)?;
+    assert!(!html.contains(approve));
+    assert!(!html.contains(reject));
+    for id in [approve, reject] {
+        assert!(!detail(id)?.contains("Approve change"));
+    }
+    let names = db
+        .read()
+        .prepare("SELECT name FROM counterparties")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(names, ["Example <customer>"]);
+    VerifiedLedger::read(&db)?;
+    Ok(())
+}
+
+#[test]
 fn generated_proposal_link_opens_the_exact_pending_review() -> TestResult {
     let fixture = ReviewFixture::new()?;
     let id = fixture.propose("deep-linked-proposal")?;

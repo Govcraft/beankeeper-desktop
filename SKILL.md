@@ -476,8 +476,10 @@ the authorized next step, if any, from the tool error.
 
 ### Change managed access in chat
 
-If a posting tool is missing, check `agent_access` in `setup_status` or
-`service_status` and explain its note. If the preset is read-only, explain
+If an expected tool is missing, check `agent_access` in `setup_status` or
+`service_status` and explain its note. Use `update_status` if listed to check
+for an available release, and use documented Desktop actions when helping the
+owner continue. If the preset is read-only, explain
 that restarting cannot grant posting access. For managed books, the owner
 can say “let my agent post” in chat. Respect a deliberate choice to stay
 read-only.
@@ -501,6 +503,19 @@ When `setup_status` or `service_status` reports `agent_access.migrated: true`,
 tell the owner that you can now record transactions for them and they can say
 “make me read-only” to undo the change. The access change in chat uses the
 local owner’s authority and takes effect in the running managed connection.
+
+## Assign imported activity to a project
+
+Find or create the customer and vendors with `counterparty_list` and
+`counterparty_create`. Use `counterparty_associate` to link each posted
+transaction to the matching party. Create the project with `project_create`,
+then use `txn_show` and `project_split` to allocate the revenue and expense
+entries by ID and exact amount. Use `project_report` to verify the resulting
+profit. Project profitability uses dated allocations.
+
+If the tools return a pending proposal ID, get a review link with
+`ui_get_link` using `review_detail`, the company, and the proposal ID. Wait
+for approval before using a proposed record or allocation.
 
 ## Annotating or tagging an entry
 

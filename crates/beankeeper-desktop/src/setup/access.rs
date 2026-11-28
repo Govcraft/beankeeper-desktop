@@ -244,10 +244,15 @@ impl AgentAccess {
         static INSTRUCTIONS: LazyLock<Result<String, ErrorData>> = LazyLock::new(|| {
             let skill = agent_skill::EmbeddedSkill::get()?;
             Ok(format!(
-                "When the owner asks to set up their books or a posting tool is missing, call \
+                "When the owner asks to set up their books or an expected tool is missing, call \
                  setup_status on the ledger connection if listed. For setup, explain the next step \
                  and ask for any missing facts. {demo} For service readiness, use service_status on the \
                  lifecycle connection if available. Explain the verified agent_access. \
+                 For missing tools, use the connection's setup, access, and update status to \
+                 explain what is available. Only suggest Desktop actions that its current tools \
+                 or guides document. Use counterparty_create and counterparty_associate to manage \
+                 customer and vendor links. Use project_create and project_split to attribute \
+                 the posted income and expense entries before reporting project profit. \
                  If preset is read-only, follow this guidance: {read_only} \
                  Call {ACCESS_TOOL} only when the owner asks to change access to those managed \
                  books and the tool is listed. For direct posting, use preset bookkeeper and \
