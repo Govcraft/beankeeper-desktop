@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use beankeeper_cli::cli::Cli;
 use beankeeper_desktop::{
-    DesktopError, agents, backups, bridge, browser, changes,
+    DesktopError, agents, backups, bank_feed, bridge, browser, changes,
     cli::{self, OpenOptions, ServeOptions},
     demo, imports, links, onboarding, product, server, service, setup, updates,
 };
@@ -25,6 +25,7 @@ enum DesktopCommand {
     Extension,
     Demo(demo::DemoOptions),
     Backups(backups::BackupOptions),
+    AuthorizeFeed(bank_feed::AuthorizeOptions),
     Import(Box<imports::command::ImportOptions>),
     Ledger,
 }
@@ -36,6 +37,12 @@ impl DesktopCommand {
                 Some(("link", options)) => links::LinkOptions::from_arg_matches(options)
                     .map(Box::new)
                     .map(Self::Link),
+                _ => Ok(Self::Ledger),
+            },
+            Some(("bank-feed", feed)) => match feed.subcommand() {
+                Some(("authorize", options)) => {
+                    bank_feed::AuthorizeOptions::from_arg_matches(options).map(Self::AuthorizeFeed)
+                }
                 _ => Ok(Self::Ledger),
             },
             Some(("audit", audit)) => match audit.subcommand() {
@@ -96,6 +103,11 @@ fn main() -> ExitCode {
     let command = DesktopCommand::from_matches(&matches).unwrap_or_else(|error| error.exit());
     let result = match command {
         DesktopCommand::Backups(options) => return run_backups(options, &matches),
+        DesktopCommand::AuthorizeFeed(options) => {
+            let ledger = desktop_ledger_options(&matches);
+            let use_managed_books = matches.value_source("db") == Some(ValueSource::DefaultValue);
+            bank_feed::authorize(ledger, &options, use_managed_books)
+        }
         DesktopCommand::Import(options) => {
             let ledger = desktop_ledger_options(&matches);
             return imports::command::run(&options, &ledger, selected_books(&matches, &ledger));

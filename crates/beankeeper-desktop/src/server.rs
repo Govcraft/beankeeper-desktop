@@ -161,9 +161,7 @@ fn application_with_id(
         company: cli.company.clone(),
     };
     let request_limit = config.max_request_body_bytes;
-    let startup = access
-        .clone()
-        .protect(backups.open()?, LedgerTarget::default());
+    let startup = backups.open_protected(LedgerTarget::default())?;
     let (targets, demo) = if let Some(managed_books) = &tools.managed_books {
         let targets = LedgerTargets::new(startup);
         let demo = DemoBooks::new(

@@ -519,6 +519,19 @@ If the tools return a pending proposal ID, get a review link with
 `ui_get_link` using `review_detail`, the company, and the proposal ID. Wait
 for approval before using a proposed record or allocation.
 
+## Refresh and review an authorized bank feed
+
+List the company's feed mappings with `bank_feed_connections`. Call
+`bank_feed_sync` for the selected feed. Inspect the staged revisions and
+matching postings with `bank_feed_list` and `bank_feed_review`. Use
+`bank_feed_link` to attach a confirmed existing journal, or use
+`bank_feed_post` to record or propose a reviewed transaction.
+
+If the host reports missing or rejected authorization, direct the owner to
+the local [bank feed setup guide](https://github.com/Govcraft/beankeeper-desktop/blob/main/docs/bank-feeds.md).
+Provider credentials belong in the native credential store. Keep them out of
+chat, tool arguments and receipts.
+
 ## Annotating or tagging an entry
 
 Treat requests to tag, flag or mark a posted entry as requests to set an
