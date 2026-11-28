@@ -189,6 +189,11 @@ Complete a monthly statement with `bk reconcile statement` or the
 `STATEMENT_DISCREPANCY` error includes both balances and their difference in
 `details`. The statement stays open and the clearings are preserved.
 
+Your agent can create customers, vendors, and projects, then link imported
+transactions and allocate their posted revenue and expense entries. Ask for a
+project profitability report to verify the allocations. If you use proposal-only
+access, use the browser review queue to approve or reject those changes.
+
 `bk serve` requires an existing ledger and resolves the passphrase once without
 prompting, using upstream's `--passphrase-file`, `--passphrase-fd` or
 `BEANKEEPER_PASSPHRASE_CMD`, then the stored credential for setup-enrolled ledgers.

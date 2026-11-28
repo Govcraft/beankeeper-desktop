@@ -148,7 +148,11 @@ def extension_session(launcher, arguments, env):
 def setup_in_extension(launcher, arguments, env, definition):
     with extension_session(launcher, arguments, env) as (request, tool, notifications):
         pre_setup_tools = {entry["name"] for entry in request("tools/list", {})["tools"]}
-        assert "company_list" in pre_setup_tools, pre_setup_tools
+        expected_tools = {
+            "company_list", "counterparty_create", "counterparty_associate",
+            "project_create", "project_split", "project_report",
+        }
+        assert expected_tools <= pre_setup_tools, sorted(expected_tools - pre_setup_tools)
         unavailable = tool("company_list")
         assert unavailable["isError"], unavailable
         assert unavailable["structuredContent"]["code"] == "NOT_SET_UP", unavailable
@@ -197,6 +201,26 @@ def setup_in_extension(launcher, arguments, env, definition):
         assert expected == {
             "state": "installed", "next_step": "list_accounts", "companies": 1, "accounts": 0,
         }, expected
+
+        # Exercise the installed agent connection after attaching to its test books.
+        company_list = tool("company_list")
+        assert not company_list.get("isError"), company_list
+        companies = json.loads(company_list["content"][0]["text"])
+        company = companies[0]["slug"]
+        customer = tool("counterparty_create", {
+            "company": company, "name": "Package Test Customer", "role": "customer",
+        })
+        assert not customer.get("isError"), customer
+        party = customer["structuredContent"]["party"]
+        project = tool("project_create", {
+            "company": company,
+            "terms": {
+                "code": "package-test", "name": "Package Test Project",
+                "customer": party["id"], "currency": "USD",
+            },
+        })
+        assert not project.get("isError"), project
+        assert project["structuredContent"]["project"]["code"] == "package-test"
 
         # Create demo books uses the existing isolated practice ledger in the same chat.
         practice = tool("demo_start", timeout=30)["structuredContent"]
