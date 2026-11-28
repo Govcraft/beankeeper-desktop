@@ -3902,6 +3902,7 @@ fn extension_catalog_matches_attached_default_managed_access() -> TestResult {
             "reconcile_statement",
             "bank_feed_connections",
             "bank_feed_sync",
+            "collection_report_evidence",
         ] {
             assert!(attached.contains_key(tool), "missing {tool}");
         }

@@ -184,10 +184,11 @@ Use `bk setup status --json` or the `setup_status` MCP tool to check setup
 progress. Both report the ledger counts and suggest the next step. For details
 on a particular book, use `bk setup book-show` or `ledger_setup_book_show`.
 
-Complete a monthly statement with `bk reconcile statement` or the
-`reconcile_statement` MCP tool. If the ending balances differ, the
-`STATEMENT_DISCREPANCY` error includes both balances and their difference in
-`details`. The statement stays open and the clearings are preserved.
+Your agent can clear entries and complete a monthly statement using
+`txn_clear` and `reconcile_statement`. A discrepancy reports both balances
+and their difference while keeping the statement open. In proposal-only
+mode, the review queue shows the selected entries and statement totals before
+the owner decides.
 
 Your agent can create customers, vendors, and projects, then link imported
 transactions and allocate their posted revenue and expense entries. Ask for a

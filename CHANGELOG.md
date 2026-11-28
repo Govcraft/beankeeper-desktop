@@ -8,7 +8,11 @@
 - Show corrections and proposed bookkeeping changes in the browser review queue.
 - Guide agents to check setup, permissions, and version when an expected tool is missing.
 - Update the extension-managed background service when Claude loads a newer extension.
-- Adopt Beankeeper core 0.42.0 and back up existing books before migrating them to schema 52.
+- Review proposed account renames and invoice or bill changes in the same browser queue as transaction and bookkeeping proposals.
+- Let the agent clear entries, finish monthly statements, maintain customer and vendor records, and update project budgets and cash classifications.
+- Refresh authorized bank feeds from the agent connection and store provider credentials in the Desktop credential store.
+- Record Stripe evidence read by the agent, track its source, and reconcile it against the bank deposit.
+- Adopt Beankeeper Core 0.43.0 and back up existing books before migrating their ledger schema.
 - Refresh the issuer-signed revocation snapshot.
 - Name the Desktop licensor as DIAM General Services LLC, doing business as Beankeeper.
 
