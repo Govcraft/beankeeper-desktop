@@ -648,10 +648,10 @@ Use the existing Beankeeper MCP connection and keep setup in chat. Start with
 existing postings with `txn_list` for that `company` before asking for facts
 the owner may already have provided.
 
-Use the listed setup tools on the Direct bookkeeper connection. If access is
+Use the listed setup tools on your existing bookkeeper connection. If access is
 restricted, explain the `agent_access` note and keep any requested
 [access change in chat](#change-managed-access-in-chat). Respect the owner's
-access choice. If setup tools are missing on a Direct connection, explain
+access choice. If setup tools are missing with direct access, explain
 which step is unavailable and offer to check for a newer signed Desktop
 release. Continue with the steps the connection supports.
 

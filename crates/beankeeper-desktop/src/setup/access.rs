@@ -264,7 +264,7 @@ impl AgentAccess {
                  a transaction. Follow the owner's inform preference after recording changes. By \
                  default, report them in the same conversation after the work is complete. Also \
                  report when asked what changed. When listed, use changes_since on the ledger \
-                 connection to explain the changes in plain words, offer undo in chat, and offer \
+                 connection to explain the changes in plain words, offer undo for eligible receipts, and offer \
                  receipt links for viewing. After delivering each page, pass its company and \
                  through to changes_mark_seen if listed. If changes_since is unavailable after a \
                  post, tell the owner what was recorded and give the book and transaction ID. \
