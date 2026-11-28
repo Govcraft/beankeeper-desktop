@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
-- Name the Desktop licensor as DIAM General Services LLC, doing business as Beankeeper, in the license agreement.
+## [1.0.5] - 2026-11-28
+
+- Let your agent create and link customers, vendors, and projects and allocate posted activity for project profitability.
+- Show corrections and proposed bookkeeping changes in the browser review queue.
+- Guide agents to check setup, permissions, and version when an expected tool is missing.
+- Update the extension-managed background service when Claude loads a newer extension.
+- Adopt Beankeeper core 0.42.0 and back up existing books before migrating them to schema 52.
+- Refresh the issuer-signed revocation snapshot.
+- Name the Desktop licensor as DIAM General Services LLC, doing business as Beankeeper.
 
 ## [1.0.4] - 2026-11-27
 
