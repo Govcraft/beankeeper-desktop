@@ -3888,6 +3888,34 @@ fn extension_catalog_matches_attached_default_managed_access() -> TestResult {
             initial.keys().collect::<Vec<_>>(),
             attached.keys().collect::<Vec<_>>()
         );
+        for tool in [
+            "counterparty_create",
+            "counterparty_associate",
+            "project_create",
+            "project_split",
+            "counterparty_amend",
+            "counterparty_archive",
+            "project_archive",
+            "project_budget",
+            "account_classify",
+            "txn_clear",
+            "reconcile_statement",
+            "bank_feed_connections",
+            "bank_feed_sync",
+            "collection_report_evidence",
+        ] {
+            assert!(attached.contains_key(tool), "missing {tool}");
+        }
+        for tool in [
+            "bank_feed_connect",
+            "bank_feed_disconnect",
+            "company_delete",
+            "period_close",
+            "budget_set",
+            "disbursement_dispatch",
+        ] {
+            assert!(!attached.contains_key(tool), "unexpected {tool}");
+        }
         for (name, tool) in initial {
             assert_eq!(
                 tool["inputSchema"], attached[&name]["inputSchema"],

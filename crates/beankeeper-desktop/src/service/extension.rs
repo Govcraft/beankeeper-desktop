@@ -132,7 +132,9 @@ impl Progress<'_> {
             Self::NotStarted => {
                 "Beankeeper is ready to set up. Demo books are free and do not start the trial. The 30-day trial starts only when the owner sets up their real books. Call setup only for real books. Use demo_start when available to try demo books."
             }
-            Self::Running => "Beankeeper is setting up locally. Check setup_status again shortly.",
+            Self::Running => {
+                "Beankeeper is getting its local service ready. Check setup_status again shortly."
+            }
             Self::Ready { .. } => {
                 "Beankeeper is ready in this chat. If you connected other apps, reopen those apps to load their connections."
             }
@@ -145,6 +147,11 @@ impl Progress<'_> {
                 code: "SERVICE_NOT_READY",
             } => {
                 "Beankeeper hosting is installed but unavailable. If it was stopped deliberately, it needs to be started again before you can use your books."
+            }
+            Self::Failed {
+                code: "EXTENSION_UPGRADE_FAILED",
+            } => {
+                "Claude loaded the new extension, but the local service did not update. Check that your credential store is unlocked, then retry setup. Share this error code with Beankeeper support if it persists."
             }
             Self::Failed { .. } => {
                 "Beankeeper could not finish setup. Make sure your computer's credential store is unlocked, then try again. If it still fails, share the error code with Beankeeper support."
@@ -244,6 +251,7 @@ fn verify(endpoint: &Endpoint) -> Result<(), ServiceError> {
 pub(crate) fn setup() -> Result<Registration, ServiceError> {
     let paths = Paths::discover()?;
     ensure_installed(&paths)?;
+    upgrade_running_host()?;
     let config = Config::load(&paths)?.ok_or(ServiceError::NotInstalled)?;
     verify(&super::connection()?)?;
     Ok(agents::connect_from_extension(&config.executable).into())
@@ -289,11 +297,121 @@ fn needs_install(paths: &Paths) -> Result<bool, ServiceError> {
     Ok(Config::load(paths)?.is_none() || paths.extension_pending().try_exists()?)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HostVersion {
+    Compatible,
+    ManagedUpgrade,
+    SeparateInstallBehind,
+}
+
+pub(crate) fn host_version(endpoint: &Endpoint) -> Result<HostVersion, ServiceError> {
+    let version = env!("CARGO_PKG_VERSION")
+        .parse()
+        .map_err(|_| ServiceError::Version)?;
+    if endpoint.version >= version {
+        return Ok(HostVersion::Compatible);
+    }
+    let paths = Paths::discover()?;
+    let config = Config::load(&paths)?.ok_or(ServiceError::NotInstalled)?;
+    Ok(compare_host(&paths, &config, &endpoint.version, &version))
+}
+
+fn compare_host(
+    paths: &Paths,
+    config: &Config,
+    running: &semver::Version,
+    extension: &semver::Version,
+) -> HostVersion {
+    if running >= extension {
+        HostVersion::Compatible
+    } else if config.executable == extension_executable(paths) {
+        HostVersion::ManagedUpgrade
+    } else {
+        HostVersion::SeparateInstallBehind
+    }
+}
+
+pub(crate) fn upgrade_running_host() -> Result<(), ServiceError> {
+    let paths = Paths::discover()?;
+    let version = env!("CARGO_PKG_VERSION")
+        .parse()
+        .map_err(|_| ServiceError::Version)?;
+    let config = Config::load(&paths)?.ok_or(ServiceError::NotInstalled)?;
+    if config.executable != extension_executable(&paths) {
+        return Ok(());
+    }
+    let _lock = lock(&paths.state.join("service-operation.lock"))?;
+    let config = Config::load(&paths)?.ok_or(ServiceError::NotInstalled)?;
+    let endpoint = super::endpoint_at(&paths, &config.books)?.ok_or(ServiceError::NotReady)?;
+    if compare_host(&paths, &config, &endpoint.version, &version) != HostVersion::ManagedUpgrade {
+        return Ok(());
+    }
+    upgrade(&paths, &config, &endpoint, &version).map_err(|error| {
+        eprintln!("Extension service upgrade failed: {error}");
+        ServiceError::ExtensionUpgrade
+    })
+}
+
+fn upgrade(
+    paths: &Paths,
+    config: &Config,
+    endpoint: &Endpoint,
+    version: &semver::Version,
+) -> Result<(), ServiceError> {
+    verify(endpoint)?;
+    super::manager::check_user()?;
+    let destination = &config.executable;
+    if !fs::symlink_metadata(destination)?.is_file() {
+        return Err(ServiceError::Configuration(
+            "invalid extension-managed executable",
+        ));
+    }
+    let source = std::env::current_exe()?;
+    let pending = (fs::canonicalize(destination)? != source)
+        .then(|| stage_executable(&source, paths))
+        .transpose()?;
+    let session = UserSessionEnv::discover()?;
+    super::manager::stop(paths, &session)?;
+    let replace = || -> Result<(), ServiceError> {
+        super::remove_if_exists(&paths.runtime())?;
+        if let Some(pending) = pending {
+            pending.persist(destination).map_err(|error| error.error)?;
+        }
+        Ok(())
+    };
+    let replacement = replace();
+    // A failed atomic replacement leaves the old binary in place. Start the
+    // service in either case so the owner can still access those books.
+    let start = super::manager::start(paths, &session);
+    replacement?;
+    start?;
+    super::wait_ready(paths, &config.books)?;
+    let running = super::endpoint_at(paths, &config.books)?.ok_or(ServiceError::NotReady)?;
+    if &running.version < version {
+        return Err(ServiceError::Version);
+    }
+    Ok(())
+}
+
+fn extension_executable(paths: &Paths) -> PathBuf {
+    paths
+        .state
+        .join("claude-extension")
+        .join(if cfg!(windows) { "bk.exe" } else { "bk" })
+}
+
 fn install_executable(source: &Path, paths: &Paths) -> Result<PathBuf, ServiceError> {
+    let binary = extension_executable(paths);
+    stage_executable(source, paths)?
+        .persist(&binary)
+        .map_err(|error| error.error)?;
+    Ok(binary)
+}
+
+fn stage_executable(source: &Path, paths: &Paths) -> Result<tempfile::NamedTempFile, ServiceError> {
     let directory = paths.state.join("claude-extension");
     fs::create_dir_all(&directory)?;
     keychain::restrict_directory(&directory)?;
-    let binary = directory.join(if cfg!(windows) { "bk.exe" } else { "bk" });
     let mut pending = tempfile::NamedTempFile::new_in(&directory)?;
     keychain::restrict_file(pending.path())?;
     io::copy(&mut fs::File::open(source)?, pending.as_file_mut())?;
@@ -305,8 +423,7 @@ fn install_executable(source: &Path, paths: &Paths) -> Result<PathBuf, ServiceEr
             .set_permissions(fs::Permissions::from_mode(0o700))?;
     }
     pending.as_file().sync_all()?;
-    pending.persist(&binary).map_err(|error| error.error)?;
-    Ok(binary)
+    Ok(pending)
 }
 
 #[cfg(test)]
@@ -320,6 +437,35 @@ mod tests {
         assert!(!summary.contains("practice books"));
         assert!(summary.contains("free and do not start the trial"));
         assert!(summary.contains("30-day trial starts only"));
+    }
+
+    #[test]
+    fn a_new_extension_upgrades_only_its_own_older_service()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let paths = Paths {
+            home: root.path().join("home"),
+            data: root.path().join("data"),
+            state: root.path().join("state"),
+            logs: root.path().join("logs"),
+            definition: root.path().join("service-definition"),
+        };
+        let mut config = Config {
+            executable: extension_executable(&paths),
+            books: paths.data.join("books.db"),
+            port: 8750,
+        };
+        let previous = "1.0.4".parse()?;
+        let current = "1.0.5".parse()?;
+        assert!(compare_host(&paths, &config, &previous, &current) == HostVersion::ManagedUpgrade);
+        assert!(compare_host(&paths, &config, &current, &current) == HostVersion::Compatible);
+        assert!(compare_host(&paths, &config, &current, &previous) == HostVersion::Compatible);
+        config.executable = root.path().join("installed").join("bk");
+        assert!(
+            compare_host(&paths, &config, &previous, &current)
+                == HostVersion::SeparateInstallBehind
+        );
+        Ok(())
     }
 
     #[test]

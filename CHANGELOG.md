@@ -2,7 +2,19 @@
 
 ## [Unreleased]
 
-- Name the Desktop licensor as DIAM General Services LLC, doing business as Beankeeper, in the license agreement.
+## [1.1.0] - 2026-11-28
+
+- Let your agent create and link customers, vendors, and projects and allocate posted activity for project profitability.
+- Show corrections and proposed bookkeeping changes in the browser review queue.
+- Guide agents to check setup, permissions, and version when an expected tool is missing.
+- Update the extension-managed background service when Claude loads a newer extension.
+- Review proposed account renames and invoice or bill changes in the same browser queue as transaction and bookkeeping proposals.
+- Let the agent clear entries, finish monthly statements, maintain customer and vendor records, and update project budgets and cash classifications.
+- Refresh authorized bank feeds from the agent connection and store provider credentials in the Desktop credential store.
+- Record Stripe evidence read by the agent, track its source, and reconcile it against the bank deposit.
+- Adopt Beankeeper Core 0.43.0 and back up existing books before migrating their ledger schema.
+- Refresh the issuer-signed revocation snapshot.
+- Name the Desktop licensor as DIAM General Services LLC, doing business as Beankeeper.
 
 ## [1.0.4] - 2026-11-27
 

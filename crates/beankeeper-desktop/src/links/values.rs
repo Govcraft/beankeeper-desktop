@@ -401,25 +401,34 @@ impl fmt::Display for TransactionId {
     }
 }
 
-/// The upstream proposal `TypeID` with its prefix checked by upstream parsing.
+/// A ledger proposal ID or a document review ID, validated by the core parser.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
-pub(crate) struct ProposalId(beankeeper_cli::db::proposals::ProposalId);
+pub(crate) enum ProposalId {
+    Transaction(beankeeper_cli::db::proposals::ProposalId),
+    Document(beankeeper_cli::db::documents::DocumentReviewId),
+}
 
 impl FromStr for ProposalId {
     type Err = LinkError;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if let Ok(id) = value.parse() {
+            return Ok(Self::Transaction(id));
+        }
         value
             .parse()
-            .map(Self)
-            .map_err(|_| LinkError("proposal_id must be a proposal TypeID."))
+            .map(Self::Document)
+            .map_err(|_| LinkError("proposal_id must be a proposal or document review TypeID."))
     }
 }
 
 impl fmt::Display for ProposalId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+        match self {
+            Self::Transaction(id) => id.fmt(f),
+            Self::Document(id) => id.fmt(f),
+        }
     }
 }
 

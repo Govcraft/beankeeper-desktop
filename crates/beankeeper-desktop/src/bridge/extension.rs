@@ -123,16 +123,19 @@ fn initial_tools(file_imports: bool) -> Result<Vec<Tool>, BridgeError> {
 enum Worker {
     #[default]
     Idle,
-    Running(JoinHandle<Result<Registration, ServiceError>>),
-    Finished(Result<Registration, ServiceError>),
+    Running(JoinHandle<Result<Option<Registration>, ServiceError>>),
+    Finished(Result<Option<Registration>, ServiceError>),
 }
 
 impl Worker {
-    fn start(&mut self) -> Progress<'_> {
+    fn start(
+        &mut self,
+        operation: fn() -> Result<Option<Registration>, ServiceError>,
+    ) -> Progress<'_> {
         if !matches!(self, Self::Running(_) | Self::Finished(Ok(_))) {
             *self = match thread::Builder::new()
                 .name("beankeeper-setup".into())
-                .spawn(extension::setup)
+                .spawn(operation)
             {
                 Ok(worker) => Self::Running(worker),
                 Err(error) => Self::Finished(Err(error.into())),
@@ -156,7 +159,7 @@ impl Worker {
             Self::Idle => None,
             Self::Running(_) => Some(Progress::Running),
             Self::Finished(Ok(registration)) => Some(Progress::Ready {
-                registration: Some(registration),
+                registration: registration.as_ref(),
             }),
             Self::Finished(Err(error)) => Some(Progress::Failed { code: error.code() }),
         }
@@ -361,7 +364,18 @@ impl Session {
             return Ok(None);
         }
         let initialize = self.initialize.as_ref().filter(|_| inline.is_none());
-        let (transport, instructions) = connect(&service::connection()?, initialize)?;
+        let endpoint = service::connection()?;
+        let host = extension::host_version(&endpoint)?;
+        if host == extension::HostVersion::ManagedUpgrade && matches!(self.worker, Worker::Idle) {
+            self.worker
+                .start(|| extension::upgrade_running_host().map(|()| None));
+            return Ok(None);
+        }
+        let (transport, mut instructions) = connect(&endpoint, initialize)?;
+        if host == extension::HostVersion::SeparateInstallBehind {
+            let instructions = instructions.get_or_insert_with(String::new);
+            instructions.push_str(" This Claude extension is newer than the separately installed Desktop service. Update Beankeeper Desktop to use the latest ledger tools.");
+        }
         self.transport = Some(transport);
         Ok(instructions)
     }
@@ -378,7 +392,9 @@ impl Session {
             .map_err(|_| ServiceError::Arguments)
             .and_then(|params| ExtensionRequest::try_from((command, params.arguments)));
         let result = match request.map(ExtensionCommand::from) {
-            Ok(ExtensionCommand::Setup) => self.worker.start().result(),
+            Ok(ExtensionCommand::Setup) => {
+                self.worker.start(|| extension::setup().map(Some)).result()
+            }
             Ok(ExtensionCommand::Status) => self.progress(unavailable).result(),
             Ok(ExtensionCommand::Doctor) => self.doctor(unavailable).result(),
             Err(error) => Ok(failure(error.code(), "This tool takes no arguments.")),
@@ -432,7 +448,7 @@ impl Session {
                     }
                     PreAttach::SetupRunning => failure(
                         "EXTENSION_SETUP_REQUIRED",
-                        "Beankeeper is setting up locally. Check setup_status again shortly.",
+                        "Beankeeper is getting its local service ready. Check setup_status again shortly.",
                     ),
                     PreAttach::SetupFailed { code } => Progress::Failed { code }
                         .result()
@@ -592,7 +608,7 @@ mod tests {
         ] {
             let code = error.diagnostic_code();
             let result = unattached_call(
-                Worker::Finished(Ok(Registration::Checked(Vec::new()))),
+                Worker::Finished(Ok(Some(Registration::Checked(Vec::new())))),
                 Some(error),
             )?;
             assert_eq!(result["code"], code);
@@ -616,7 +632,7 @@ mod tests {
             .expect_err("the service must fail the handshake");
         server.join().expect("fixture thread panicked")?;
         let result = unattached_call(
-            Worker::Finished(Ok(Registration::Checked(Vec::new()))),
+            Worker::Finished(Ok(Some(Registration::Checked(Vec::new())))),
             Some(error.into()),
         )?;
         assert_eq!(result["code"], "AGENT_MCP_UNREACHABLE");

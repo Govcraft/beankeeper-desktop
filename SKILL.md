@@ -476,8 +476,10 @@ the authorized next step, if any, from the tool error.
 
 ### Change managed access in chat
 
-If a posting tool is missing, check `agent_access` in `setup_status` or
-`service_status` and explain its note. If the preset is read-only, explain
+If an expected tool is missing, check `agent_access` in `setup_status` or
+`service_status` and explain its note. Use `update_status` if listed to check
+for an available release, and use documented Desktop actions when helping the
+owner continue. If the preset is read-only, explain
 that restarting cannot grant posting access. For managed books, the owner
 can say “let my agent post” in chat. Respect a deliberate choice to stay
 read-only.
@@ -501,6 +503,36 @@ When `setup_status` or `service_status` reports `agent_access.migrated: true`,
 tell the owner that you can now record transactions for them and they can say
 “make me read-only” to undo the change. The access change in chat uses the
 local owner’s authority and takes effect in the running managed connection.
+
+## Assign imported activity to a project
+
+Find or create the customer and vendors with `counterparty_list` and
+`counterparty_create`. Use `counterparty_associate` to link each posted
+transaction to the matching party. Create the project with `project_create`,
+then use `txn_show` and `project_split` to allocate the revenue and expense
+entries by ID and exact amount. For a first allocation of historical activity,
+use each posting's date if its period is open. A monthly report only sees
+allocations effective by the end of that month. Use `project_report` for each
+affected month to verify the assigned income, expense, and profit.
+
+If the tools return a pending proposal ID, get a review link with
+`ui_get_link` using `review_detail`, the company, and the proposal ID.
+Account renames and invoice, bill, and allocation requests use the same
+browser review queue. Wait for approval before using a proposed record or
+allocation.
+
+## Refresh and review an authorized bank feed
+
+List the company's feed mappings with `bank_feed_connections`. Call
+`bank_feed_sync` for the selected feed. Inspect the staged revisions and
+matching postings with `bank_feed_list` and `bank_feed_review`. Use
+`bank_feed_link` to attach a confirmed existing journal, or use
+`bank_feed_post` to record or propose a reviewed transaction.
+
+If the host reports missing or rejected authorization, direct the owner to
+the local [bank feed setup guide](https://github.com/Govcraft/beankeeper-desktop/blob/main/docs/bank-feeds.md).
+Provider credentials belong in the native credential store. Keep them out of
+chat, tool arguments and receipts.
 
 ## Annotating or tagging an entry
 
@@ -633,10 +665,10 @@ Use the existing Beankeeper MCP connection and keep setup in chat. Start with
 existing postings with `txn_list` for that `company` before asking for facts
 the owner may already have provided.
 
-Use the listed setup tools on the Direct bookkeeper connection. If access is
+Use the listed setup tools on your existing bookkeeper connection. If access is
 restricted, explain the `agent_access` note and keep any requested
 [access change in chat](#change-managed-access-in-chat). Respect the owner's
-access choice. If setup tools are missing on a Direct connection, explain
+access choice. If setup tools are missing with direct access, explain
 which step is unavailable and offer to check for a newer signed Desktop
 release. Continue with the steps the connection supports.
 

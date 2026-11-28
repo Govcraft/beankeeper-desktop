@@ -244,10 +244,15 @@ impl AgentAccess {
         static INSTRUCTIONS: LazyLock<Result<String, ErrorData>> = LazyLock::new(|| {
             let skill = agent_skill::EmbeddedSkill::get()?;
             Ok(format!(
-                "When the owner asks to set up their books or a posting tool is missing, call \
+                "When the owner asks to set up their books or an expected tool is missing, call \
                  setup_status on the ledger connection if listed. For setup, explain the next step \
                  and ask for any missing facts. {demo} For service readiness, use service_status on the \
                  lifecycle connection if available. Explain the verified agent_access. \
+                 For missing tools, use the connection's setup, access, and update status to \
+                 explain what is available. Only suggest Desktop actions that its current tools \
+                 or guides document. Use counterparty_create and counterparty_associate to manage \
+                 customer and vendor links. Use project_create and project_split to attribute \
+                 the posted income and expense entries before reporting project profit. \
                  If preset is read-only, follow this guidance: {read_only} \
                  Call {ACCESS_TOOL} only when the owner asks to change access to those managed \
                  books and the tool is listed. For direct posting, use preset bookkeeper and \
@@ -259,7 +264,7 @@ impl AgentAccess {
                  a transaction. Follow the owner's inform preference after recording changes. By \
                  default, report them in the same conversation after the work is complete. Also \
                  report when asked what changed. When listed, use changes_since on the ledger \
-                 connection to explain the changes in plain words, offer undo in chat, and offer \
+                 connection to explain the changes in plain words, offer undo for eligible receipts, and offer \
                  receipt links for viewing. After delivering each page, pass its company and \
                  through to changes_mark_seen if listed. If changes_since is unavailable after a \
                  post, tell the owner what was recorded and give the book and transaction ID. \

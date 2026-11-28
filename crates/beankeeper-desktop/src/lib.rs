@@ -4,6 +4,8 @@ mod agent_skill;
 pub mod agents;
 #[doc(hidden)]
 pub mod backups;
+#[doc(hidden)]
+pub mod bank_feed;
 pub mod boundary;
 pub mod bridge;
 pub mod browser;

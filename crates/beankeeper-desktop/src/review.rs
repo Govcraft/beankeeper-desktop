@@ -19,9 +19,10 @@ use beankeeper::types::{Amount, Money};
 use beankeeper_cli::{
     db::{
         self, Actor, Db,
-        companies::CompanySlug,
+        audit::{self, CorrectionProposal, DocumentApproval, DocumentProposal, RenameProposal},
+        companies::{Company, CompanySlug},
         ids::TransactionId,
-        proposals::{self, Proposal, ProposalId, ProposalState, Resolution, ResolvedBy},
+        proposals::{self, Proposal, ProposalState, Resolution, ResolvedBy},
         spend_limits::Cap,
         verification::VerifiedLedger,
     },
@@ -31,9 +32,10 @@ use beankeeper_cli::{
 use chrono::{DateTime, SecondsFormat, Utc};
 use credential::HumanCredentialRequest;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
+    links::ReviewId,
     markup::{Attribute, Markup, markup, write_markup},
     money,
     pairing::{self, HumanSession, HumanWrite, PairingState},
@@ -78,11 +80,13 @@ impl ApprovalAuthority {
     }
 
     fn for_launch(db: &Db, owner_file: &FsPath) -> Result<Self, CliError> {
-        if !db::policy::get(db.read())?.enforce {
-            return Ok(Self::PolicyOff);
-        }
+        let enforced = db::policy::get(db.read())?.enforce;
         let Some(owner) = Self::owner(db, owner_file)? else {
-            return Ok(Self::Unavailable);
+            return Ok(if enforced {
+                Self::Unavailable
+            } else {
+                Self::PolicyOff
+            });
         };
         match Granted::<Admin>::with_db(db, &owner, |grant| {
             let request = HumanCredentialRequest::default();
@@ -129,9 +133,56 @@ impl Verification {
     }
 }
 
+enum ReviewProposal {
+    Posting(Box<Proposal>),
+    Correction(Box<CorrectionProposal>),
+    Rename(Box<RenameProposal>),
+    Document(Box<DocumentProposal>),
+}
+
+impl ReviewProposal {
+    fn read(
+        db: &Db,
+        company: &CompanySlug,
+        id: &ReviewId,
+        actor: &Actor,
+    ) -> Result<Self, CliError> {
+        let reader = db.read();
+        let id = match id {
+            ReviewId::Document(id) => {
+                let scope = Company::bind(reader, company.clone())?;
+                return audit::get_document_proposal(&scope, actor, id)?
+                    .map(Box::new)
+                    .map(Self::Document)
+                    .ok_or_else(|| CliError::NotFound("document proposal not found".into()));
+            }
+            ReviewId::Transaction(id) => id,
+        };
+        if let Some(correction) = audit::get_correction(reader, company, actor, id)? {
+            return Ok(Self::Correction(Box::new(correction)));
+        }
+        if let Some(rename) = audit::get_rename(reader, company, actor, id)? {
+            return Ok(Self::Rename(Box::new(rename)));
+        }
+        proposals::get(reader, company, id)
+            .map(Box::new)
+            .map(Self::Posting)
+    }
+
+    fn proposer_uri(&self) -> &str {
+        match self {
+            Self::Posting(proposal) => &proposal.proposer_uri,
+            Self::Correction(proposal) => proposal.proposer_uri(),
+            Self::Rename(proposal) => proposal.proposer_uri(),
+            Self::Document(proposal) => proposal.proposer_uri(),
+        }
+    }
+}
+
 struct VerifiedProposal<'grant, C> {
     grant: Granted<'grant, C>,
-    proposal: Proposal,
+    company: &'grant CompanySlug,
+    proposal: ReviewProposal,
     _ledger: VerifiedLedger,
 }
 
@@ -139,12 +190,12 @@ impl<'grant, C> VerifiedProposal<'grant, C> {
     fn read(
         grant: Granted<'grant, C>,
         db: &Db,
-        company: &CompanySlug,
-        id: &ProposalId,
+        company: &'grant CompanySlug,
+        id: &ReviewId,
         actor: &Actor,
     ) -> Result<Self, CliError> {
-        let proposal = proposals::get(db.read(), company, id)?;
-        if actor.agent_uri() == Some(proposal.proposer_uri.as_str()) {
+        let proposal = ReviewProposal::read(db, company, id, actor)?;
+        if actor.agent_uri() == Some(proposal.proposer_uri()) {
             return Err(CliError::Forbidden(
                 "a proposer cannot approve or reject as the local human".into(),
             ));
@@ -152,6 +203,7 @@ impl<'grant, C> VerifiedProposal<'grant, C> {
         let ledger = VerifiedLedger::read(db)?;
         Ok(Self {
             grant,
+            company,
             proposal,
             _ledger: ledger,
         })
@@ -159,19 +211,66 @@ impl<'grant, C> VerifiedProposal<'grant, C> {
 }
 
 impl VerifiedProposal<'_, Approve> {
-    fn approve(self) -> Result<Proposal, CliError> {
-        db::audit::approve_proposal(self.grant, &self.proposal.company_slug, &self.proposal.id)
+    fn approve(self) -> Result<(), CliError> {
+        match self.proposal {
+            ReviewProposal::Posting(proposal) => {
+                audit::approve_proposal(self.grant, self.company, &proposal.id)?;
+            }
+            ReviewProposal::Correction(proposal) => {
+                audit::approve_correction(&self.grant, self.company, proposal.id())?
+                    .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
+            }
+            ReviewProposal::Rename(proposal) => {
+                audit::approve_rename(&self.grant, self.company, proposal.id())?
+                    .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
+            }
+            ReviewProposal::Document(proposal) => {
+                audit::decide_document(
+                    &self.grant,
+                    self.company,
+                    proposal.id(),
+                    DocumentApproval::Approve,
+                )?;
+            }
+        }
+        Ok(())
+    }
+    fn reject_document(self, reason: Option<&str>) -> Result<(), CliError> {
+        let ReviewProposal::Document(proposal) = self.proposal else {
+            return Err(CliError::NotFound("document proposal not found".into()));
+        };
+        let reason = reason.unwrap_or("Declined in Desktop review").to_owned();
+        audit::decide_document(
+            &self.grant,
+            self.company,
+            proposal.id(),
+            DocumentApproval::Reject(reason),
+        )?;
+        Ok(())
     }
 }
 
 impl VerifiedProposal<'_, ResolveProposal> {
-    fn reject(self, reason: Option<&str>) -> Result<Proposal, CliError> {
-        db::audit::reject_proposal(
-            self.grant,
-            &self.proposal.company_slug,
-            &self.proposal.id,
-            reason,
-        )
+    fn reject(self, reason: Option<&str>) -> Result<(), CliError> {
+        match self.proposal {
+            ReviewProposal::Posting(proposal) => {
+                audit::reject_proposal(self.grant, self.company, &proposal.id, reason)?;
+            }
+            ReviewProposal::Correction(proposal) => {
+                audit::reject_correction(&self.grant, self.company, proposal.id(), reason)?
+                    .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
+            }
+            ReviewProposal::Rename(proposal) => {
+                audit::reject_rename(&self.grant, self.company, proposal.id(), reason)?
+                    .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
+            }
+            ReviewProposal::Document(_) => {
+                return Err(CliError::Forbidden(
+                    "document decisions require ledger/approve".into(),
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -180,7 +279,7 @@ impl Review {
         &mut self,
         _write: &HumanWrite,
         company: &CompanySlug,
-        id: &ProposalId,
+        id: &ReviewId,
         decision: Decision,
     ) -> Result<Response, CliError> {
         if self.authority.is_none() {
@@ -198,13 +297,19 @@ impl Review {
             Decision::Approve => Granted::<Approve>::with_db(&self.db, &actor, |grant| {
                 VerifiedProposal::read(grant, &self.db, company, id, &actor)?.approve()
             })?,
+            Decision::Reject { reason } if matches!(id, ReviewId::Document(_)) => {
+                Granted::<Approve>::with_db(&self.db, &actor, |grant| {
+                    VerifiedProposal::read(grant, &self.db, company, id, &actor)?
+                        .reject_document(reason.as_ref().map(NonEmptyReason::as_str))
+                })?;
+            }
             Decision::Reject { reason } => {
                 Granted::<ResolveProposal>::with_db(&self.db, &actor, |grant| {
                     VerifiedProposal::read(grant, &self.db, company, id, &actor)?
                         .reject(reason.as_ref().map(NonEmptyReason::as_str))
-                })?
+                })?;
             }
-        };
+        }
         Ok(Redirect::to(&format!(
             "/review/{id}?company={}",
             encode(company.as_str())
@@ -398,7 +503,10 @@ async fn resolve(
     decision: Decision,
 ) -> Response {
     run(state, None, move |review| {
-        review.decide(&write, &company, &id.parse()?, decision)
+        let id = id
+            .parse()
+            .map_err(|_| CliError::NotFound("proposal not found".into()))?;
+        review.decide(&write, &company, &id, decision)
     })
     .await
 }
@@ -428,7 +536,7 @@ fn render(
 ) -> Result<Response, CliError> {
     let id = id
         .map(|id| {
-            id.parse::<ProposalId>()
+            id.parse::<ReviewId>()
                 .map_err(|_| CliError::NotFound("proposal not found".into()))
         })
         .transpose()?;
@@ -478,7 +586,7 @@ fn render(
         html.append(&ui::session_controls(session));
         Ok(ui::page(
             "Review queue",
-            "Your agent proposes. You review the full posting and decide.",
+            "Review and decide on changes your agent proposed.",
             "/review",
             &html,
         )
@@ -491,7 +599,7 @@ fn render_proposals(
     actor: &Actor,
     companies: &[db::CompanyRow],
     company: &CompanySlug,
-    id: Option<&ProposalId>,
+    id: Option<&ReviewId>,
     session: &HumanSession,
 ) -> Result<Markup, CliError> {
     if !companies.iter().any(|item| &item.slug == company) {
@@ -515,18 +623,19 @@ fn render_proposals(
         "</select></label><button type=\"submit\">Show queue</button></form>"
     );
     if let Some(id) = id {
-        let proposal = proposals::get(reader, company, id)?;
-        proposal_detail(db, &proposal, session, &mut html)?;
+        let proposal = ReviewProposal::read(db, company, id, actor)?;
+        render_detail(db, company, session, &mut html, &proposal)?;
         return Ok(html);
     }
 
     let pending = proposals::list(reader, company, actor, false)?;
+    let corrections = audit::list_corrections(reader, company, actor, false)?;
+    let renames = audit::list_renames(reader, company, actor, false)?;
+    let scope = Company::bind(reader, company.clone())?;
+    let documents = audit::list_document_proposals(&scope, actor, false)?;
     write_markup!(html, "<section><h2>Pending proposals</h2>");
-    if pending.is_empty() {
-        write_markup!(
-            html,
-            "<p>No pending proposals. Ask your agent to propose a posting when work needs your review.</p>"
-        );
+    if pending.is_empty() && corrections.is_empty() && renames.is_empty() && documents.is_empty() {
+        write_markup!(html, "<p>No pending proposals.</p>");
     }
     for proposal in &pending {
         write_markup!(
@@ -539,8 +648,105 @@ fn render_proposals(
         summary(db, proposal, &mut html)?;
         write_markup!(html, "</article>");
     }
+    for proposal in &corrections {
+        write_markup!(
+            html,
+            "<article><h3><a href=\"/review/{}?company={}\">{}</a></h3><p>Requested by {} on {}</p></article>",
+            proposal.id(),
+            encode(company.as_str()),
+            proposal.title(),
+            proposal.proposer_uri(),
+            proposal.created_at()
+        );
+    }
+    for proposal in &renames {
+        write_markup!(
+            html,
+            "<article><h3><a href=\"/review/{}?company={}\">Rename account {} to {}</a></h3><p>Requested by {}</p></article>",
+            proposal.id(),
+            encode(company.as_str()),
+            proposal.account(),
+            proposal.name(),
+            proposal.proposer_uri()
+        );
+    }
+    for proposal in &documents {
+        write_markup!(
+            html,
+            "<article><h3><a href=\"/review/{}?company={}\">{}</a></h3><p>Requested by {}</p></article>",
+            proposal.id(),
+            encode(company.as_str()),
+            proposal.title(),
+            proposal.proposer_uri()
+        );
+    }
     write_markup!(html, "</section>");
     Ok(html)
+}
+
+fn render_detail(
+    db: &Db,
+    company: &CompanySlug,
+    session: &HumanSession,
+    html: &mut Markup,
+    proposal: &ReviewProposal,
+) -> Result<(), CliError> {
+    match proposal {
+        ReviewProposal::Posting(proposal) => {
+            proposal_detail(db, proposal, session, html)?;
+        }
+        ReviewProposal::Correction(proposal) => {
+            proposed_detail(
+                html,
+                company,
+                session,
+                proposal.id(),
+                proposal.title(),
+                proposal.is_pending(),
+                proposal,
+            )?;
+        }
+        ReviewProposal::Rename(proposal) => {
+            let title = format!(
+                "Rename account {} to {}",
+                proposal.account(),
+                proposal.name()
+            );
+            proposed_detail(
+                html,
+                company,
+                session,
+                proposal.id(),
+                &title,
+                proposal.is_pending(),
+                proposal,
+            )?;
+        }
+        ReviewProposal::Document(proposal) => {
+            let scope = Company::bind(db.read(), company.clone())?;
+            if let Some(terms) = proposal.issuance_terms(&scope)? {
+                let draft = serde_json::to_string_pretty(&terms)
+                    .map_err(|error| CliError::General(error.to_string()))?;
+                write_markup!(
+                    html,
+                    "<section><h2>{} {}</h2><h3>Frozen draft terms</h3><pre>{}</pre></section>",
+                    terms.kind,
+                    terms.number,
+                    &draft
+                );
+            }
+            proposed_detail(
+                html,
+                company,
+                session,
+                proposal.id(),
+                proposal.title(),
+                proposal.is_pending(),
+                proposal,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn verification_panel(
@@ -637,6 +843,59 @@ fn summary(db: &Db, proposal: &Proposal, html: &mut Markup) -> Result<(), CliErr
     Ok(())
 }
 
+fn proposed_detail(
+    html: &mut Markup,
+    company: &CompanySlug,
+    session: &HumanSession,
+    id: &impl std::fmt::Display,
+    title: &str,
+    pending: bool,
+    proposal: &impl Serialize,
+) -> Result<(), CliError> {
+    let payload = serde_json::to_string_pretty(proposal)
+        .map_err(|error| CliError::General(error.to_string()))?;
+    write_markup!(
+        html,
+        "<section><h2>{}</h2><p>Proposal <code>{}</code></p><h3>Requested change</h3><pre>{}</pre>",
+        title,
+        id,
+        &payload
+    );
+    if pending {
+        decision_forms(html, id, company, session, "Approve change");
+    }
+    back_to_review(html, company);
+    Ok(())
+}
+
+fn decision_forms(
+    html: &mut Markup,
+    id: &impl std::fmt::Display,
+    company: &CompanySlug,
+    session: &HumanSession,
+    submit_label: &str,
+) {
+    write_markup!(
+        html,
+        "<form method=\"post\" action=\"/review/{}/approve\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"company\" value=\"{}\"><button type=\"submit\">{}</button></form><form method=\"post\" action=\"/review/{}/reject\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"company\" value=\"{}\"><label>Rejection reason (optional)<input name=\"reason\" maxlength=\"2000\"></label><button type=\"submit\">Reject proposal</button></form>",
+        id,
+        session.csrf_token(),
+        company,
+        submit_label,
+        id,
+        session.csrf_token(),
+        company
+    );
+}
+
+fn back_to_review(html: &mut Markup, company: &CompanySlug) {
+    write_markup!(
+        html,
+        "<p><a href=\"/review?company={}\">Back to pending proposals</a></p></section>",
+        encode(company.as_str())
+    );
+}
+
 fn proposal_detail(
     db: &Db,
     proposal: &Proposal,
@@ -681,17 +940,18 @@ fn proposal_detail(
         ProposalState::Pending => {
             write_markup!(
                 html,
-                "<p>Approve posts this exact request as the local human. Reject records your decision without posting. Approval cannot be undone from this queue.</p><form method=\"post\" action=\"/review/{}/approve\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"company\" value=\"{}\"><button type=\"submit\">Approve and post {}</button></form><form method=\"post\" action=\"/review/{}/reject\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"company\" value=\"{}\"><label>Rejection reason (optional)<input name=\"reason\" maxlength=\"2000\"></label><button type=\"submit\">Reject proposal</button></form>",
-                proposal.id,
-                session.csrf_token(),
+                "<p>Approve posts this exact request as the local human. Reject records your decision without posting. Approval cannot be undone from this queue.</p>"
+            );
+            let total = money::ledger(Money::from_minor(
+                proposal.debit_total.into(),
+                proposal.currency,
+            ));
+            decision_forms(
+                html,
+                &proposal.id,
                 &proposal.company_slug,
-                &money::ledger(Money::from_minor(
-                    proposal.debit_total.into(),
-                    proposal.currency
-                )),
-                proposal.id,
-                session.csrf_token(),
-                &proposal.company_slug
+                session,
+                &format!("Approve and post {total}"),
             );
         }
         ProposalState::Approved {
@@ -705,11 +965,7 @@ fn proposal_detail(
             resolution_detail(proposal, resolution, None, html);
         }
     }
-    write_markup!(
-        html,
-        "<p><a href=\"/review?company={}\">Back to pending proposals</a></p></section>",
-        encode(proposal.company_slug.as_str())
-    );
+    back_to_review(html, &proposal.company_slug);
     Ok(())
 }
 
