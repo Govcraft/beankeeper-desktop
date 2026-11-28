@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [1.0.5] - 2026-11-28
+## [1.1.0] - 2026-11-28
 
 - Let your agent create and link customers, vendors, and projects and allocate posted activity for project profitability.
 - Show corrections and proposed bookkeeping changes in the browser review queue.
