@@ -33,6 +33,11 @@ pub struct OpenOptions {
 #[must_use]
 pub fn command() -> Command {
     with_desktop_setup(Cli::command())
+        .mut_subcommand("bank-feed", |feeds| {
+            feeds.subcommand(crate::bank_feed::AuthorizeOptions::augment_args(
+                Command::new("authorize").about("Authorize a Plaid account for the Desktop host"),
+            ))
+        })
         .mut_subcommand("audit", |audit| {
             audit
                 .subcommand(

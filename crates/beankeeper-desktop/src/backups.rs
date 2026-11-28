@@ -21,7 +21,7 @@ use beankeeper_cli::{db::Db, error::CliError, mcp::LedgerTarget};
 use secrecy::SecretString;
 use tokio_util::sync::CancellationToken;
 
-use crate::{entitlement::LedgerAccess, instance::BooksPath};
+use crate::{bank_feed::NativePlaidCredentials, entitlement::LedgerAccess, instance::BooksPath};
 
 use books::BooksState;
 use catalog::{BackupLocation, Catalog, Retention};
@@ -64,7 +64,9 @@ impl LocalBackups {
     }
 
     pub(crate) fn open_protected(&self, target: LedgerTarget) -> Result<Db, CliError> {
-        Ok(LedgerAccess::from(self.books.clone()).protect(self.open()?, target))
+        Ok(LedgerAccess::from(self.books.clone())
+            .protect(self.open()?, target)
+            .with_plaid_credentials(NativePlaidCredentials::from(self.books.clone())))
     }
 
     fn open_for_provisioning(&self) -> Result<Db, CliError> {

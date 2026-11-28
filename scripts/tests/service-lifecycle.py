@@ -151,6 +151,7 @@ def setup_in_extension(launcher, arguments, env, definition):
         expected_tools = {
             "company_list", "counterparty_create", "counterparty_associate",
             "project_create", "project_split", "project_report",
+            "bank_feed_connections", "bank_feed_sync",
         }
         assert expected_tools <= pre_setup_tools, sorted(expected_tools - pre_setup_tools)
         unavailable = tool("company_list")
@@ -207,6 +208,10 @@ def setup_in_extension(launcher, arguments, env, definition):
         assert not company_list.get("isError"), company_list
         companies = json.loads(company_list["content"][0]["text"])
         company = companies[0]["slug"]
+        assert "bank_feed_connect" not in tools and "bank_feed_disconnect" not in tools
+        feeds = tool("bank_feed_connections", {"company": company})
+        assert not feeds.get("isError"), feeds
+        assert feeds["structuredContent"] == {"connections": [], "next_after": None}
         customer = tool("counterparty_create", {
             "company": company, "name": "Package Test Customer", "role": "customer",
         })

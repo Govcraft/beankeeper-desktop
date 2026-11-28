@@ -258,6 +258,11 @@ on the ledger connection. Their CLI equivalents are `bk backups list`,
 List uses ledger read access. Create, restore, and undo use a separately
 authorized ledger administrator grant. See [backup storage and recovery](docs/setup.md#automatic-local-backups).
 
+## Bank feeds
+
+Authorize a bank feed from your local terminal, then ask your agent to refresh
+and review it. [Desktop bank feeds](docs/bank-feeds.md)
+
 ## MCP credentials and the local HTTP boundary
 
 Configure your agent's Streamable HTTP client with the `/mcp` URL and an
