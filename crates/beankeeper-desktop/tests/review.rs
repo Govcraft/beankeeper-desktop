@@ -13,6 +13,7 @@ use beankeeper_cli::{
         spend_limits::{Caps, SpendLimit},
         verification::VerifiedLedger,
     },
+    error::CliError,
     identity::{self, Admin, Granted, IssueRequest},
 };
 use common::{Ledger, Server, TestResult, token};
@@ -650,19 +651,18 @@ fn revoking_the_server_human_credential_prevents_browser_approval() -> TestResul
     Ok(())
 }
 
-#[test]
-fn managed_agent_bookkeeping_changes_are_visible_and_resolvable_in_browser() -> TestResult {
+fn proposal_mode_agent(
+    db: &Db,
+    owner: &Actor,
+    name: &str,
+) -> Result<identity::IssuedCredential, CliError> {
     use beankeeper_cli::identity::WriteMode;
-    use secrecy::ExposeSecret as _;
-    use serde_json::json;
 
-    let fixture = ReviewFixture::new()?;
-    let db = fixture.ledger.db()?;
-    let agent = Granted::<Admin>::with_db(&db, fixture.ledger.owner(), |grant| {
+    Granted::<Admin>::with_db(db, owner, |grant| {
         identity::issue_credential_with_mode(
             grant,
             &IssueRequest {
-                name: "review_bookkeeping",
+                name,
                 capabilities: &["ledger/read".into(), "ledger/propose".into()],
                 ttl: Duration::from_hours(1),
                 public_key: None,
@@ -670,7 +670,17 @@ fn managed_agent_bookkeeping_changes_are_visible_and_resolvable_in_browser() -> 
             },
             WriteMode::ProposeOnly,
         )
-    })?;
+    })
+}
+
+#[test]
+fn managed_agent_bookkeeping_changes_are_visible_and_resolvable_in_browser() -> TestResult {
+    use secrecy::ExposeSecret as _;
+    use serde_json::json;
+
+    let fixture = ReviewFixture::new()?;
+    let db = fixture.ledger.db()?;
+    let agent = proposal_mode_agent(&db, fixture.ledger.owner(), "review_bookkeeping")?;
     let token = agent.token().expose_secret();
     let mut server = Server::start(&fixture.ledger, &["serve"], None)?;
     server.initialize(Some(token))?;
@@ -734,6 +744,111 @@ fn managed_agent_bookkeeping_changes_are_visible_and_resolvable_in_browser() -> 
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(names, ["Example <customer>"]);
+    VerifiedLedger::read(&db)?;
+    Ok(())
+}
+
+#[test]
+fn browser_reviews_agent_account_renames_and_invoice_issuance() -> TestResult {
+    use secrecy::ExposeSecret as _;
+    use serde_json::json;
+
+    let fixture = ReviewFixture::new()?;
+    let db = fixture.ledger.db()?;
+    Granted::<Admin>::with_db(&db, fixture.ledger.owner(), |grant| {
+        db::create_account(
+            grant,
+            &db::CreateAccountParams {
+                company_slug: &"acme".parse()?,
+                code: "4000",
+                name: "Sales",
+                account_type: AccountType::Revenue,
+                default_tax_category: None,
+            },
+        )
+    })?;
+    let agent = proposal_mode_agent(&db, fixture.ledger.owner(), "review_documents")?;
+    let bearer = agent.token().expose_secret();
+    let mut server = Server::start(&fixture.ledger, &["serve"], None)?;
+    server.initialize(Some(bearer))?;
+    server.pair()?;
+    let call = |name, arguments: Value| -> TestResult<Value> {
+        let response = common::rpc(server.request(
+            "tools/call",
+            json!({"name":name,"arguments":arguments}),
+            Some(bearer),
+        )?)?;
+        assert_ne!(response["result"]["isError"], true, "{response}");
+        Ok(response["result"]["structuredContent"].clone())
+    };
+    let rename = call(
+        "account_rename",
+        json!({"company":"acme","code":"1000","name":"Operating Cash"}),
+    )?;
+    let customer = call(
+        "counterparty_create",
+        json!({"company":"acme","name":"Example customer","role":"customer"}),
+    )?;
+    let queue_before = queue(&server)?;
+    let customer_proposal = customer["proposal_id"]
+        .as_str()
+        .ok_or("customer proposal ID")?;
+    assert_eq!(
+        decision(&server, customer_proposal, "approve", csrf(&queue_before)?)
+            .send()?
+            .status(),
+        303
+    );
+
+    let company = db::companies::Company::bind(db.read(), "acme".parse()?)?;
+    let customer_id: db::counterparties::CounterpartyId = db.read().query_row(
+        "SELECT id FROM counterparties WHERE company_slug='acme'",
+        [],
+        |row| row.get(0),
+    )?;
+    let draft = call(
+        "document_draft",
+        json!({"company":"acme","terms":{
+            "kind":"invoice","number":"FIXTURE-01","counterparty_id":customer_id,"control_account":"1000",
+            "lines":[{"description":"Reviewed services","quantity":"1","unit_price_minor":12000,"account":"4000"}]
+        }}),
+    )?;
+    let invoice = call(
+        "document_issue",
+        json!({"company":"acme","id":draft["record"]["id"],"date":"2026-11-20"}),
+    )?;
+    assert_eq!(invoice["status"], "proposed");
+    let document_id = invoice["proposal_id"]
+        .as_str()
+        .ok_or("document proposal ID")?;
+    let rename_id = rename["proposal_id"].as_str().ok_or("rename proposal ID")?;
+    let html = queue(&server)?;
+    assert!(html.contains("Rename account 1000 to Operating Cash"));
+    assert!(html.contains("Issue an invoice or bill"));
+    assert!(html.contains(rename_id) && html.contains(document_id));
+    let link = call(
+        "ui_get_link",
+        json!({"view_id":"review_detail","state":{"company":"acme","proposal_id":document_id}}),
+    )?;
+    let url = link["url"].as_str().ok_or("document review URL")?;
+    let detail = server.client.get(url).send()?.error_for_status()?.text()?;
+    assert!(detail.contains("FIXTURE-01"));
+    assert!(detail.contains("Reviewed services"));
+    assert_eq!(transaction_count(&db)?, 0);
+    assert_eq!(
+        decision(&server, document_id, "approve", csrf(&detail)?)
+            .send()?
+            .status(),
+        303
+    );
+    assert_eq!(
+        decision(&server, rename_id, "reject", csrf(&html)?)
+            .send()?
+            .status(),
+        303
+    );
+    assert_eq!(transaction_count(&db)?, 1);
+    assert_eq!(db::accounts::get_account(&company, "1000")?.name, "Cash");
     VerifiedLedger::read(&db)?;
     Ok(())
 }

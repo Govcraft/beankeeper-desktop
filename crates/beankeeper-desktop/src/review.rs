@@ -19,10 +19,10 @@ use beankeeper::types::{Amount, Money};
 use beankeeper_cli::{
     db::{
         self, Actor, Db,
-        audit::{self, CorrectionProposal},
-        companies::CompanySlug,
+        audit::{self, CorrectionProposal, DocumentApproval, DocumentProposal, RenameProposal},
+        companies::{Company, CompanySlug},
         ids::TransactionId,
-        proposals::{self, Proposal, ProposalId, ProposalState, Resolution, ResolvedBy},
+        proposals::{self, Proposal, ProposalState, Resolution, ResolvedBy},
         spend_limits::Cap,
         verification::VerifiedLedger,
     },
@@ -32,9 +32,10 @@ use beankeeper_cli::{
 use chrono::{DateTime, SecondsFormat, Utc};
 use credential::HumanCredentialRequest;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
+    links::ReviewId,
     markup::{Attribute, Markup, markup, write_markup},
     money,
     pairing::{self, HumanSession, HumanWrite, PairingState},
@@ -135,19 +136,35 @@ impl Verification {
 enum ReviewProposal {
     Posting(Box<Proposal>),
     Correction(Box<CorrectionProposal>),
+    Rename(Box<RenameProposal>),
+    Document(Box<DocumentProposal>),
 }
 
 impl ReviewProposal {
     fn read(
         db: &Db,
         company: &CompanySlug,
-        id: &ProposalId,
+        id: &ReviewId,
         actor: &Actor,
     ) -> Result<Self, CliError> {
-        if let Some(correction) = audit::get_correction(db.read(), company, actor, id)? {
+        let reader = db.read();
+        let id = match id {
+            ReviewId::Document(id) => {
+                let scope = Company::bind(reader, company.clone())?;
+                return audit::get_document_proposal(&scope, actor, id)?
+                    .map(Box::new)
+                    .map(Self::Document)
+                    .ok_or_else(|| CliError::NotFound("document proposal not found".into()));
+            }
+            ReviewId::Transaction(id) => id,
+        };
+        if let Some(correction) = audit::get_correction(reader, company, actor, id)? {
             return Ok(Self::Correction(Box::new(correction)));
         }
-        proposals::get(db.read(), company, id)
+        if let Some(rename) = audit::get_rename(reader, company, actor, id)? {
+            return Ok(Self::Rename(Box::new(rename)));
+        }
+        proposals::get(reader, company, id)
             .map(Box::new)
             .map(Self::Posting)
     }
@@ -156,6 +173,8 @@ impl ReviewProposal {
         match self {
             Self::Posting(proposal) => &proposal.proposer_uri,
             Self::Correction(proposal) => proposal.proposer_uri(),
+            Self::Rename(proposal) => proposal.proposer_uri(),
+            Self::Document(proposal) => proposal.proposer_uri(),
         }
     }
 }
@@ -172,7 +191,7 @@ impl<'grant, C> VerifiedProposal<'grant, C> {
         grant: Granted<'grant, C>,
         db: &Db,
         company: &'grant CompanySlug,
-        id: &ProposalId,
+        id: &ReviewId,
         actor: &Actor,
     ) -> Result<Self, CliError> {
         let proposal = ReviewProposal::read(db, company, id, actor)?;
@@ -201,7 +220,32 @@ impl VerifiedProposal<'_, Approve> {
                 audit::approve_correction(&self.grant, self.company, proposal.id())?
                     .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
             }
+            ReviewProposal::Rename(proposal) => {
+                audit::approve_rename(&self.grant, self.company, proposal.id())?
+                    .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
+            }
+            ReviewProposal::Document(proposal) => {
+                audit::decide_document(
+                    &self.grant,
+                    self.company,
+                    proposal.id(),
+                    DocumentApproval::Approve,
+                )?;
+            }
         }
+        Ok(())
+    }
+    fn reject_document(self, reason: Option<&str>) -> Result<(), CliError> {
+        let ReviewProposal::Document(proposal) = self.proposal else {
+            return Err(CliError::NotFound("document proposal not found".into()));
+        };
+        let reason = reason.unwrap_or("Declined in Desktop review").to_owned();
+        audit::decide_document(
+            &self.grant,
+            self.company,
+            proposal.id(),
+            DocumentApproval::Reject(reason),
+        )?;
         Ok(())
     }
 }
@@ -216,6 +260,15 @@ impl VerifiedProposal<'_, ResolveProposal> {
                 audit::reject_correction(&self.grant, self.company, proposal.id(), reason)?
                     .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
             }
+            ReviewProposal::Rename(proposal) => {
+                audit::reject_rename(&self.grant, self.company, proposal.id(), reason)?
+                    .ok_or_else(|| CliError::NotFound("proposal not found".into()))?;
+            }
+            ReviewProposal::Document(_) => {
+                return Err(CliError::Forbidden(
+                    "document decisions require ledger/approve".into(),
+                ));
+            }
         }
         Ok(())
     }
@@ -226,7 +279,7 @@ impl Review {
         &mut self,
         _write: &HumanWrite,
         company: &CompanySlug,
-        id: &ProposalId,
+        id: &ReviewId,
         decision: Decision,
     ) -> Result<Response, CliError> {
         if self.authority.is_none() {
@@ -244,6 +297,12 @@ impl Review {
             Decision::Approve => Granted::<Approve>::with_db(&self.db, &actor, |grant| {
                 VerifiedProposal::read(grant, &self.db, company, id, &actor)?.approve()
             })?,
+            Decision::Reject { reason } if matches!(id, ReviewId::Document(_)) => {
+                Granted::<Approve>::with_db(&self.db, &actor, |grant| {
+                    VerifiedProposal::read(grant, &self.db, company, id, &actor)?
+                        .reject_document(reason.as_ref().map(NonEmptyReason::as_str))
+                })?;
+            }
             Decision::Reject { reason } => {
                 Granted::<ResolveProposal>::with_db(&self.db, &actor, |grant| {
                     VerifiedProposal::read(grant, &self.db, company, id, &actor)?
@@ -444,7 +503,10 @@ async fn resolve(
     decision: Decision,
 ) -> Response {
     run(state, None, move |review| {
-        review.decide(&write, &company, &id.parse()?, decision)
+        let id = id
+            .parse()
+            .map_err(|_| CliError::NotFound("proposal not found".into()))?;
+        review.decide(&write, &company, &id, decision)
     })
     .await
 }
@@ -474,7 +536,7 @@ fn render(
 ) -> Result<Response, CliError> {
     let id = id
         .map(|id| {
-            id.parse::<ProposalId>()
+            id.parse::<ReviewId>()
                 .map_err(|_| CliError::NotFound("proposal not found".into()))
         })
         .transpose()?;
@@ -537,7 +599,7 @@ fn render_proposals(
     actor: &Actor,
     companies: &[db::CompanyRow],
     company: &CompanySlug,
-    id: Option<&ProposalId>,
+    id: Option<&ReviewId>,
     session: &HumanSession,
 ) -> Result<Markup, CliError> {
     if !companies.iter().any(|item| &item.slug == company) {
@@ -561,21 +623,18 @@ fn render_proposals(
         "</select></label><button type=\"submit\">Show queue</button></form>"
     );
     if let Some(id) = id {
-        match ReviewProposal::read(db, company, id, actor)? {
-            ReviewProposal::Posting(proposal) => {
-                proposal_detail(db, &proposal, session, &mut html)?;
-            }
-            ReviewProposal::Correction(proposal) => {
-                correction_detail(&proposal, company, session, &mut html)?;
-            }
-        }
+        let proposal = ReviewProposal::read(db, company, id, actor)?;
+        render_detail(db, company, session, &mut html, &proposal)?;
         return Ok(html);
     }
 
     let pending = proposals::list(reader, company, actor, false)?;
     let corrections = audit::list_corrections(reader, company, actor, false)?;
+    let renames = audit::list_renames(reader, company, actor, false)?;
+    let scope = Company::bind(reader, company.clone())?;
+    let documents = audit::list_document_proposals(&scope, actor, false)?;
     write_markup!(html, "<section><h2>Pending proposals</h2>");
-    if pending.is_empty() && corrections.is_empty() {
+    if pending.is_empty() && corrections.is_empty() && renames.is_empty() && documents.is_empty() {
         write_markup!(html, "<p>No pending proposals.</p>");
     }
     for proposal in &pending {
@@ -600,8 +659,82 @@ fn render_proposals(
             proposal.created_at()
         );
     }
+    for proposal in &renames {
+        write_markup!(
+            html,
+            "<article><h3><a href=\"/review/{}?company={}\">Rename account {} to {}</a></h3><p>Requested by {}</p></article>",
+            proposal.id(),
+            encode(company.as_str()),
+            proposal.account(),
+            proposal.name(),
+            proposal.proposer_uri()
+        );
+    }
+    for proposal in &documents {
+        write_markup!(
+            html,
+            "<article><h3><a href=\"/review/{}?company={}\">{}</a></h3><p>Requested by {}</p></article>",
+            proposal.id(),
+            encode(company.as_str()),
+            proposal.title(),
+            proposal.proposer_uri()
+        );
+    }
     write_markup!(html, "</section>");
     Ok(html)
+}
+
+fn render_detail(
+    db: &Db,
+    company: &CompanySlug,
+    session: &HumanSession,
+    html: &mut Markup,
+    proposal: &ReviewProposal,
+) -> Result<(), CliError> {
+    match proposal {
+        ReviewProposal::Posting(proposal) => {
+            proposal_detail(db, proposal, session, html)?;
+        }
+        ReviewProposal::Correction(proposal) => {
+            proposed_detail(
+                html,
+                company,
+                session,
+                proposal.id(),
+                proposal.title(),
+                proposal.is_pending(),
+                proposal,
+            )?;
+        }
+        ReviewProposal::Rename(proposal) => {
+            let title = format!(
+                "Rename account {} to {}",
+                proposal.account(),
+                proposal.name()
+            );
+            proposed_detail(
+                html,
+                company,
+                session,
+                proposal.id(),
+                &title,
+                proposal.is_pending(),
+                proposal,
+            )?;
+        }
+        ReviewProposal::Document(proposal) => {
+            proposed_detail(
+                html,
+                company,
+                session,
+                proposal.id(),
+                proposal.title(),
+                proposal.is_pending(),
+                proposal,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn verification_panel(
@@ -698,23 +831,26 @@ fn summary(db: &Db, proposal: &Proposal, html: &mut Markup) -> Result<(), CliErr
     Ok(())
 }
 
-fn correction_detail(
-    proposal: &CorrectionProposal,
+fn proposed_detail(
+    html: &mut Markup,
     company: &CompanySlug,
     session: &HumanSession,
-    html: &mut Markup,
+    id: &impl std::fmt::Display,
+    title: &str,
+    pending: bool,
+    proposal: &impl Serialize,
 ) -> Result<(), CliError> {
     let payload = serde_json::to_string_pretty(proposal)
         .map_err(|error| CliError::General(error.to_string()))?;
     write_markup!(
         html,
         "<section><h2>{}</h2><p>Proposal <code>{}</code></p><h3>Requested change</h3><pre>{}</pre>",
-        proposal.title(),
-        proposal.id(),
+        title,
+        id,
         &payload
     );
-    if proposal.is_pending() {
-        decision_forms(html, proposal.id(), company, session, "Approve change");
+    if pending {
+        decision_forms(html, id, company, session, "Approve change");
     }
     back_to_review(html, company);
     Ok(())
@@ -722,7 +858,7 @@ fn correction_detail(
 
 fn decision_forms(
     html: &mut Markup,
-    id: &ProposalId,
+    id: &impl std::fmt::Display,
     company: &CompanySlug,
     session: &HumanSession,
     submit_label: &str,

@@ -3,6 +3,7 @@
 mod filters;
 pub(crate) mod mcp;
 pub(crate) mod values;
+pub(crate) use values::ProposalId as ReviewId;
 
 use std::{convert::Infallible, net::SocketAddr, str::FromStr};
 

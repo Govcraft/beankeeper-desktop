@@ -516,8 +516,10 @@ allocations effective by the end of that month. Use `project_report` for each
 affected month to verify the assigned income, expense, and profit.
 
 If the tools return a pending proposal ID, get a review link with
-`ui_get_link` using `review_detail`, the company, and the proposal ID. Wait
-for approval before using a proposed record or allocation.
+`ui_get_link` using `review_detail`, the company, and the proposal ID.
+Account renames and invoice, bill, and allocation requests use the same
+browser review queue. Wait for approval before using a proposed record or
+allocation.
 
 ## Refresh and review an authorized bank feed
 
