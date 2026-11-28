@@ -510,8 +510,10 @@ Find or create the customer and vendors with `counterparty_list` and
 `counterparty_create`. Use `counterparty_associate` to link each posted
 transaction to the matching party. Create the project with `project_create`,
 then use `txn_show` and `project_split` to allocate the revenue and expense
-entries by ID and exact amount. Use `project_report` to verify the resulting
-profit. Project profitability uses dated allocations.
+entries by ID and exact amount. For a first allocation of historical activity,
+use each posting's date if its period is open. A monthly report only sees
+allocations effective by the end of that month. Use `project_report` for each
+affected month to verify the assigned income, expense, and profit.
 
 If the tools return a pending proposal ID, get a review link with
 `ui_get_link` using `review_detail`, the company, and the proposal ID. Wait
