@@ -515,7 +515,7 @@ dependencies = [
 [[package]]
 name = "beankeeper"
 version = "0.8.0"
-source = "git+https://github.com/Govcraft/beankeeper?rev=8a52c3a697c44b29af24329be3b70d710e4ce362#8a52c3a697c44b29af24329be3b70d710e4ce362"
+source = "git+https://github.com/Govcraft/beankeeper?rev=398162d78fb30c11766cf5fae71ebb1a925341de#398162d78fb30c11766cf5fae71ebb1a925341de"
 dependencies = [
  "chrono",
  "data-encoding",
@@ -528,7 +528,7 @@ dependencies = [
 [[package]]
 name = "beankeeper-cli"
 version = "0.43.0"
-source = "git+https://github.com/Govcraft/beankeeper?rev=8a52c3a697c44b29af24329be3b70d710e4ce362#8a52c3a697c44b29af24329be3b70d710e4ce362"
+source = "git+https://github.com/Govcraft/beankeeper?rev=398162d78fb30c11766cf5fae71ebb1a925341de#398162d78fb30c11766cf5fae71ebb1a925341de"
 dependencies = [
  "agent-uri",
  "agent-uri-attestation",
