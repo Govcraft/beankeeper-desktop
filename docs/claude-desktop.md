@@ -60,6 +60,11 @@ install or open Claude Desktop. On macOS and Windows, the operating system
 opens the verified file. Select **Install** in Claude Desktop, then restart
 Claude Desktop or toggle the extension off and on to load the new version.
 
+When Claude loads a newer extension, Beankeeper updates and restarts the
+background service installed by that extension. You can follow its progress
+with `setup_status`. If you installed Desktop separately, update Desktop as
+well so Claude can use the latest ledger tools.
+
 When opening the extension, Beankeeper removes its managed stdio entries from
 `claude_desktop_config.json` if they are present. It keeps other client settings
 and saves the original file as `claude_desktop_config.json.beankeeper-backup` if
