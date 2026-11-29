@@ -61,6 +61,8 @@ RULES: tuple[tuple[str, Checks, str], ...] = (
     ("README.md", NOTHING, "documentation"),
     ("LICENSE.md", NOTHING, "documentation"),
     (".gitignore", NOTHING, "repository metadata"),
+    # Read only by Glama, to verify who maintains the directory listing.
+    ("glama.json", NOTHING, "repository metadata"),
     (".remember/", NOTHING, "session notes"),
     ("scripts/test-navigation-browser.py", NOTHING, "manual browser helper"),
     ("scripts/tests/test_install.py", NOTHING, "Python helper test"),
