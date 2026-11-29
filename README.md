@@ -1,5 +1,7 @@
 # Beankeeper Desktop
 
+[![Beankeeper MCP server](https://glama.ai/mcp/servers/Govcraft/beankeeper-desktop/badges/score.svg)](https://glama.ai/mcp/servers/Govcraft/beankeeper-desktop)
+
 Your AI agent keeps your books through MCP or the `bk` command line. It can
 post, recategorize, and reverse transactions through either interface. When you
 ask about your finances, it runs reports and answers in plain words with data
