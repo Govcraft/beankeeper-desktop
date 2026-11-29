@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Make the Claude plugin guide-only so it can be listed in Claude's plugin directory, and teach the guide to send Cowork owners to the Claude app download instead of installing from a sandboxed task.
+
 ## [1.1.0] - 2026-11-28
 
 - Let your agent create and link customers, vendors, and projects and allocate posted activity for project profitability.

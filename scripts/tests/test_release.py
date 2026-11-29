@@ -36,7 +36,7 @@ class PackagingTests(unittest.TestCase):
         release.claude_plugin(self.output, "1.2.0-rc.4", marketplace)
         with zipfile.ZipFile(self.output / "claude-plugin.zip") as archive:
             self.assertEqual(set(archive.namelist()), {
-                ".claude-plugin/plugin.json", ".mcp.json", "skills/beankeeper/SKILL.md",
+                ".claude-plugin/plugin.json", "skills/beankeeper/SKILL.md",
                 "README.md", "LICENSE.md",
             })
             manifest = json.loads(archive.read(".claude-plugin/plugin.json"))
@@ -44,9 +44,7 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(manifest["version"], "1.2.0-rc.4")
             for field in ("displayName", "description", "author", "license"):
                 self.assertTrue(manifest[field])
-            self.assertEqual(json.loads(archive.read(".mcp.json")), {
-                "mcpServers": {"beankeeper": {"command": "bk", "args": ["mcp", "extension"]}}
-            })
+            self.assertNotIn("mcpServers", manifest)
             self.assertEqual(archive.read("skills/beankeeper/SKILL.md"), (ROOT / "SKILL.md").read_bytes())
             catalog = json.loads((marketplace / ".claude-plugin/marketplace.json").read_text())
             self.assertEqual(catalog["name"], "govcraft-beankeeper")
@@ -68,6 +66,24 @@ class PackagingTests(unittest.TestCase):
         with patch.object(release, "ROOT", fixture), self.assertRaises(ValueError):
             release.claude_plugin(self.output, "1.2.0", self.root / "marketplace")
         self.assertFalse((self.output / "claude-plugin.zip").exists())
+
+    def test_claude_plugin_rejects_a_bundled_connection(self):
+        for name, write in (
+            (".mcp.json", lambda plugin: (plugin / ".mcp.json").write_text('{"mcpServers": {}}')),
+            ("mcpServers", lambda plugin: (plugin / ".claude-plugin/plugin.json").write_text(json.dumps({
+                **json.loads((plugin / ".claude-plugin/plugin.json").read_text()),
+                "mcpServers": {"beankeeper": {"command": "bk", "args": ["mcp", "extension"]}},
+            }))),
+        ):
+            with self.subTest(connection=name):
+                fixture = self.root / f"source-{name.strip('.')}"
+                shutil.copytree(ROOT / "packaging", fixture / "packaging")
+                shutil.copy2(ROOT / "SKILL.md", fixture / "SKILL.md")
+                shutil.copy2(ROOT / "LICENSE.md", fixture / "LICENSE.md")
+                write(fixture / "packaging/claude-plugin")
+                with patch.object(release, "ROOT", fixture), self.assertRaises(ValueError):
+                    release.claude_plugin(self.output, "1.2.0", self.root / "marketplace")
+                self.assertFalse((self.output / "claude-plugin.zip").exists())
 
     def test_bootstrap_generator_hashes_official_bytes_and_embeds_all_platforms(self):
         tag = "v3.0.0"

@@ -1,10 +1,13 @@
 {
   "name": "beankeeper",
   "displayName": "Beankeeper",
-  "description": "Ask your agent to set up your books, record changes, and explain your money.",
+  "description": "Ask Claude to keep double-entry books for every company you own. Your books stay on your computer.",
   "author": {
     "name": "Govcraft",
     "url": "https://github.com/Govcraft"
   },
-  "license": "SEE LICENSE IN LICENSE.md"
+  "homepage": "https://beankeeper.app/",
+  "repository": "https://github.com/Govcraft/beankeeper-desktop",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "keywords": ["bookkeeping", "accounting", "double-entry", "small-business", "finance"]
 }

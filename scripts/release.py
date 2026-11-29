@@ -386,16 +386,21 @@ def write_mcp_bundle(binary, release_version, platform, output):
 
 
 def claude_plugin(output, release_version, marketplace):
-    """Build the portable plugin and complete, ready-to-publish marketplace tree."""
+    """Build the guide-only plugin and complete, ready-to-publish marketplace tree.
+
+    The plugin carries the guide and no connection. Claude's directory does
+    not accept the signed extension that installs Beankeeper, so the guide
+    sends the owner to it, and the extension provides the connection.
+    """
     if not valid_version(release_version):
         raise ValueError("invalid plugin release version")
     source = ROOT / "packaging/claude-plugin"
     manifest = strict_json((source / ".claude-plugin/plugin.json").read_bytes())
     manifest["version"] = release_version
-    mcp = strict_json((source / ".mcp.json").read_bytes())
-    expected = {"mcpServers": {"beankeeper": {"command": "bk", "args": ["mcp", "extension"]}}}
-    if manifest["name"] != "beankeeper" or mcp != expected:
-        raise ValueError("plugin must connect to the installed bk mcp extension")
+    if manifest["name"] != "beankeeper":
+        raise ValueError("plugin must be named beankeeper")
+    if "mcpServers" in manifest or (source / ".mcp.json").exists():
+        raise ValueError("plugin must carry the guide only, without a connection")
     catalog_source = ROOT / "packaging/claude-marketplace"
     catalog = strict_json((catalog_source / ".claude-plugin/marketplace.json").read_bytes())
     entries = catalog["plugins"]
@@ -403,7 +408,6 @@ def claude_plugin(output, release_version, marketplace):
         raise ValueError("marketplace must point to the generated Beankeeper plugin")
     files = {
         ".claude-plugin/plugin.json": (json.dumps(manifest, indent=2) + "\n").encode(),
-        ".mcp.json": (json.dumps(mcp, indent=2) + "\n").encode(),
         "skills/beankeeper/SKILL.md": (ROOT / "SKILL.md").read_bytes(),
         "README.md": (source / "README.md").read_bytes(),
         "LICENSE.md": (ROOT / "LICENSE.md").read_bytes(),

@@ -1,16 +1,31 @@
-# Govcraft Beankeeper plugins
+# Beankeeper plugins for Claude
 
-This marketplace offers Beankeeper's guide and local MCP connection for Claude
-Code and Cowork sessions running on your computer. Install Beankeeper Desktop
-first using its graphical installer. Chat ignores the plugin's local server;
-Claude app chat uses the signed `.mcpb` extension instead.
+This is the Claude plugin marketplace for [Beankeeper](https://beankeeper.app/),
+bookkeeping you do by asking. It offers one plugin, `beankeeper`: the guide
+that teaches Claude how to keep your books in Beankeeper, a program on your
+computer. Your books stay on that computer.
 
-Publishing is a PM follow-up. No marketplace repository is created by this change.
-Run `python scripts/release.py claude-plugin` in the Desktop source repository.
-The release tooling validates this catalog and builds `staging/claude-marketplace/`
-with this README, the catalog, and `plugins/beankeeper/` from the same files as
-`claude-plugin.zip`. Publish that complete tree as Govcraft/beankeeper-claude-plugins.
-Do not publish this source template alone, because the generated plugin subtree
-is required. After publication an agent can add that marketplace and install
-`beankeeper@govcraft-beankeeper`; owners can use Customize > Plugins > Add >
-Add marketplace with the published repository URL.
+## Install the plugin
+
+In the Claude app, open Customize > Plugins > Add > Add marketplace and enter
+this repository's URL. In Claude Code:
+
+```
+/plugin install beankeeper --marketplace Govcraft/beankeeper-claude-plugins
+```
+
+Then say "Set up my books." If Beankeeper isn't on your computer yet, Claude
+gives you the one download for the Claude app, or installs it for you in
+Claude Code. It is free to try for 30 days.
+
+See [the plugin's README](plugins/beankeeper/README.md) for what it does and
+what to ask.
+
+## Where this comes from
+
+This repository is generated from
+[Govcraft/beankeeper-desktop](https://github.com/Govcraft/beankeeper-desktop)
+by `python scripts/release.py claude-plugin`, which writes this README, the
+catalog and `plugins/beankeeper/` from the same files as the signed
+`claude-plugin.zip`. Make changes there, not here. For help, write to
+support@beankeeper.app.

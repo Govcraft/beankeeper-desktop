@@ -88,6 +88,13 @@ run them from an authorized shell in the owner's logged-in OS session.
   [book setup tools](#guide-the-owner-through-book-setup) for real books or the
   [demo interview](#tailor-a-demo-in-chat) for demo books.
   [Claude Desktop setup](https://github.com/Govcraft/beankeeper-desktop/blob/main/docs/claude-desktop.md)
+- **Cowork in the Claude app.** Use the installed Beankeeper extension, as in
+  Claude Desktop chat. A Cowork task runs shell commands in a sandbox, not in
+  the owner's logged-in session, so never run the installation steps below
+  there. If this task lacks Beankeeper tools, direct the owner to
+  https://beankeeper.app/download/ for the Claude app file for their computer.
+  They open that one download with Claude and click **Install**, then quit
+  and reopen Claude and ask in a new task to set up their books.
 - **ChatGPT desktop app in local Codex mode.** Choose **Codex**, then
   **Work in → This computer**. The owner can say **Install Beankeeper for me by
   following https://beankeeper.app/install.md**. Run the steps below from that
@@ -322,11 +329,11 @@ associations. For `AGENT_EXTENSION_CLAUDE_NOT_FOUND`, explain that Beankeeper
 could not find Claude Desktop and ask the owner to install it with its graphical
 installer, then retry the handoff. Do not send them to a terminal.
 
-The `claude-plugin.zip` release asset packages this guide and the installed
-`bk mcp extension` connection for Claude Code and local Cowork. Chat ignores
-the plugin's local server, so it still needs the `.mcpb` extension. If the
-plugin cannot find `bk`, check the installed executable and the host's PATH
-as the agent, or involve support. Do not ask the owner to enter paths or commands.
+The Beankeeper plugin in Claude's plugin directory, also released as
+`claude-plugin.zip`, contains this guide and no connection. In the Claude app,
+chat and Cowork connect through the `.mcpb` extension. Claude Code connects
+through `bk agents connect`. If the owner added the plugin and this chat lacks
+Beankeeper tools, follow the setup path for this client above.
 
 For Claude Code, run `bk agents connect claude-code --json`. The command can
 adopt entries with the managed command and arguments even if they specify stdio

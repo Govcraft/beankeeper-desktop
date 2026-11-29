@@ -3,11 +3,14 @@
   "owner": {
     "name": "Govcraft"
   },
+  "metadata": {
+    "description": "Beankeeper: bookkeeping you do by asking Claude, with books that stay on your computer."
+  },
   "plugins": [
     {
       "name": "beankeeper",
       "source": "./plugins/beankeeper",
-      "description": "Local Beankeeper tools and guide for Claude Code and local Cowork."
+      "description": "Ask Claude to keep double-entry books for every company you own. Your books stay on your computer."
     }
   ]
 }
