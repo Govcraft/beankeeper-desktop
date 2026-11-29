@@ -2,7 +2,18 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-28
+
 - Make the Claude plugin guide-only so it can be listed in Claude's plugin directory, and teach the guide to send Cowork owners to the Claude app download instead of installing from a sandboxed task.
+- Let your agent correct many postings in one step, with a preview you confirm first and one receipt that undoes the whole batch.
+- Let your agent write categorization rules that match direction, amount and customer or vendor, link the party and assign a project as they categorize, and apply rules to lines already posted.
+- Age receivables and payables by the invoice each payment covers. Aging applies invoice and bill allocations and payment links first, reports how each payment was matched, and explains any link it could not apply.
+- Show the links behind each payment in the settlement reconciliation view, with the transaction each one resolved to.
+- Guide your agent to ask which invoice a payment covers and to record that link as it posts.
+- Date demo books around today and fill them with typed invoices, bills and applied payments, so reports and aging show current activity.
+- Say how many moves were reversed, and which rule-made links stay, when you undo a batch correction in the browser.
+- Adopt Beankeeper Core 0.44.0 and back up existing books before migrating their ledger schema from 55 to 58.
+- Refresh the issuer-signed revocation snapshot.
 
 ## [1.1.0] - 2026-11-28
 

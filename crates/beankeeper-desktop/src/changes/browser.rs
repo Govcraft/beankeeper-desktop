@@ -196,6 +196,34 @@ async fn run(
     }
 }
 
+/// What undoing a bulk correction did: the moves it reversed, the moves that
+/// had already been reversed another way, and the customer or vendor links
+/// that rules made and the undo keeps.
+fn batch_message(reversed: usize, already_reversed: usize, kept_links: usize) -> String {
+    let plural = |count: usize, one: &'static str, many: &'static str| {
+        if count == 1 { one } else { many }
+    };
+    let mut parts = vec![format!(
+        "Reversed {reversed} {} from that batch. The originals are still in your books.",
+        plural(reversed, "move", "moves")
+    )];
+    if already_reversed > 0 {
+        parts.push(format!(
+            "{already_reversed} {} had already been reversed.",
+            plural(already_reversed, "move", "moves")
+        ));
+    }
+    if kept_links > 0 {
+        parts.push(format!(
+            "{kept_links} customer or vendor {} made by your rules {} in place. Ask your agent to change {}.",
+            plural(kept_links, "link", "links"),
+            plural(kept_links, "stays", "stay"),
+            plural(kept_links, "it", "them"),
+        ));
+    }
+    parts.join(" ")
+}
+
 fn undo_response(outcome: Result<ReceiptUndoOutcome, CliError>, return_to: &str) -> Response {
     let message = match outcome {
         Ok(ReceiptUndoOutcome::Single(UndoOutcome::Reversed { reversal, .. })) => format!(
@@ -214,6 +242,16 @@ fn undo_response(outcome: Result<ReceiptUndoOutcome, CliError>, return_to: &str)
         })) => {
             format!("Restored the name of account {account} to {name}.")
         }
+        Ok(ReceiptUndoOutcome::Single(UndoOutcome::BatchReversed {
+            reversals,
+            already_reversed,
+            remaining_counterparty_links,
+            ..
+        })) => batch_message(
+            reversals.len(),
+            already_reversed.len(),
+            remaining_counterparty_links.len(),
+        ),
         // Onboarding and any future undo kinds share the receipt-backed message.
         Ok(outcome) => format!(
             "Undid that change. Receipt {} records the undo and preserves the original history.",
@@ -406,4 +444,28 @@ fn render_posting(html: &mut Markup, posting: &PostingSnapshot) {
         );
     }
     write_markup!(html, "</ul>");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::batch_message;
+
+    #[test]
+    fn a_batch_undo_names_the_moves_it_reversed_and_what_it_left() {
+        assert_eq!(
+            batch_message(3, 0, 0),
+            "Reversed 3 moves from that batch. The originals are still in your books."
+        );
+        assert_eq!(
+            batch_message(1, 2, 0),
+            "Reversed 1 move from that batch. The originals are still in your books. 2 moves had already been reversed."
+        );
+        assert_eq!(
+            batch_message(2, 0, 1),
+            "Reversed 2 moves from that batch. The originals are still in your books. 1 customer or vendor link made by your rules stays in place. Ask your agent to change it."
+        );
+        assert!(batch_message(2, 0, 3).ends_with(
+            "3 customer or vendor links made by your rules stay in place. Ask your agent to change them."
+        ));
+    }
 }

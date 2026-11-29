@@ -474,6 +474,10 @@ impl Session {
     }
 }
 
+/// Payment guidance the ledger server gives on managed connections, repeated
+/// here because the extension answers `initialize` before a ledger exists.
+const PAYMENT_GUIDANCE: &str = "When recording a payment, ask which invoice or bill it covers and record that link as you post: use document_allocate for a typed invoice or bill, or for a journal charge set applies_to in the payment's meta to the charge's reference.";
+
 fn server_config() -> Result<ServerConfig, ErrorData> {
     let skill = agent_skill::EmbeddedSkill::get()?;
     Ok(ServerConfig::new(
@@ -485,7 +489,7 @@ fn server_config() -> Result<ServerConfig, ErrorData> {
     )
     .with_server_info(Implementation::new("beankeeper", env!("CARGO_PKG_VERSION")))
     .with_instructions(format!(
-        "{} {}",
+        "{} {} {PAYMENT_GUIDANCE}",
         skill.claude_setup(),
         AgentAccess::mcp_instructions()?
     )))

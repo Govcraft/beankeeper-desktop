@@ -704,6 +704,11 @@ fn extension_discovers_setup_in_an_empty_home_and_rejects_model_supplied_command
         }),
     )?;
     assert_eq!(initialized["capabilities"]["tools"]["listChanged"], true);
+    assert!(
+        initialized["instructions"]
+            .as_str()
+            .is_some_and(|text| text.contains("ask which invoice or bill it covers"))
+    );
     let listed = pipe.request("tools/list", &json!({}))?;
     let tools = listed["tools"].as_array().ok_or("missing setup tools")?;
     for name in [
@@ -1277,6 +1282,8 @@ fn assert_managed_stdio_launchers(
             .as_str()
             .ok_or("instructions")?;
         assert!(instructions.contains("minor units"));
+        // Core's payment guidance reaches managed connections unchanged.
+        assert!(instructions.contains("When recording a payment, ask which invoice it covers"));
         assert!(instructions.contains("setup_status"));
         assert!(instructions.contains("Restarting cannot grant posting access"));
         assert!(instructions.contains("“let my agent post” in chat"));
