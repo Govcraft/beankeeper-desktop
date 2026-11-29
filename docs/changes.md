@@ -56,3 +56,19 @@ move and preserves the original transaction. The agent tells you what moved
 and can undo the move in chat using its receipt. Beankeeper refuses to
 recategorize a transaction with any reconciled line.
 [Agent instructions and arguments](../SKILL.md#fix-a-posted-category)
+
+## Correct many postings at once
+
+Ask your agent to move a group of posted lines to another category, link them
+to one customer or vendor, or assign them to one project. The agent first
+shows you how many lines match, their totals and a sample. Nothing changes
+until you confirm. If the matching lines changed in the meantime, Beankeeper
+writes nothing and the agent shows you the new preview. A batch of category
+moves has one receipt, and undoing it reverses every move still in effect.
+A batch holds up to 500 lines.
+
+Your agent can also apply your categorization rules to lines already posted,
+for example after you add a rule for entries sitting in a suspense account.
+Undoing that batch reverses the moves. Customer and vendor links the rules
+made stay in place, and the undo page says how many.
+[Agent instructions and arguments](../SKILL.md#fix-many-postings-at-once)

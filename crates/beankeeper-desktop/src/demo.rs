@@ -12,7 +12,7 @@ use beankeeper_cli::{
     capability::Capability,
     commands::init::{create_demo_ledger, create_demo_ledger_from_profile},
     db::{Actor, Db, audit},
-    demo::DemoProfile,
+    demo::{DemoAnchor, DemoProfile},
     identity::{Admin, Granted},
     mcp::{
         DetachedLedger, HostTool, HostToolEffect, LEDGER_TARGET_META_KEY, LedgerTargets,
@@ -393,11 +393,14 @@ impl HostedDemo {
         let actor = Actor::new("desktop-demo".parse().map_err(|_| DemoError::Create)?);
         let passphrase = crate::setup::generate_passphrase().map_err(|_| DemoError::Create)?;
         let path = staging.path().join(Self::FILE_NAME);
+        // Demo books are dated relative to today, so the current month and
+        // the two before it carry activity and reports look current.
+        let anchor = DemoAnchor::today();
         let seeded = match profile {
             Some(profile) => {
-                create_demo_ledger_from_profile(&path, Some(&passphrase), &actor, profile)
+                create_demo_ledger_from_profile(&path, Some(&passphrase), &actor, profile, anchor)
             }
-            None => create_demo_ledger(&path, Some(&passphrase), &actor),
+            None => create_demo_ledger(&path, Some(&passphrase), &actor, anchor),
         }
         .map_err(|_| DemoError::Create)?;
         let db =

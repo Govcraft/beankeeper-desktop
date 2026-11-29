@@ -4,8 +4,8 @@ use beankeeper::types::Money;
 use beankeeper_cli::{
     cli::ReconciliationMode,
     commands::report_reconciliation::{
-        Charge, ReconciliationReport, ReconciliationRequest, Settlement, UnclearedEntry,
-        compute_reconciliation, compute_settlement_reconciliation,
+        Charge, ReconciliationReport, ReconciliationRequest, Settlement, SettlementLink,
+        UnclearedEntry, compute_reconciliation, compute_settlement_reconciliation,
     },
     db::{Db, companies::CompanySlug},
 };
@@ -277,6 +277,36 @@ fn charge(html: &mut Markup, row: &Charge) {
     item_metadata(html, row.metadata.as_ref());
 }
 
+/// One link a settlement carries: where it came from, what it names, the
+/// transaction it resolved to, and why it was not applied when it was not.
+fn settlement_link(html: &mut Markup, link: &SettlementLink) {
+    let target = match &link.link {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    write_markup!(html, "<li>Link {} {}: ", link.source.code(), &target);
+    match &link.resolved {
+        Some(resolved) => {
+            let transaction = &resolved.transaction;
+            write_markup!(
+                html,
+                "transaction {}, reference {}, dated {}, {} {}, matched by {}.",
+                transaction.transaction_id,
+                transaction.reference.as_deref().unwrap_or("Not recorded"),
+                transaction.date,
+                money::ledger(transaction.amount),
+                transaction.amount.currency().code(),
+                resolved.resolution.code(),
+            );
+        }
+        None => write_markup!(html, "no transaction found."),
+    }
+    if let Some(reason) = link.reason {
+        write_markup!(html, " Not applied: {}.", reason.code());
+    }
+    write_markup!(html, "</li>");
+}
+
 fn settlement_item(html: &mut Markup, row: &Settlement) {
     write_markup!(
         html,
@@ -296,6 +326,13 @@ fn settlement_item(html: &mut Markup, row: &Settlement) {
         write_markup!(html, "<p><strong>Charge transactions</strong></p><ul>");
         for id in &row.charge_transaction_ids {
             write_markup!(html, "<li>{}</li>", id);
+        }
+        write_markup!(html, "</ul>");
+    }
+    if !row.links.is_empty() {
+        write_markup!(html, "<p><strong>Links</strong></p><ul>");
+        for link in &row.links {
+            settlement_link(html, link);
         }
         write_markup!(html, "</ul>");
     }

@@ -481,6 +481,31 @@ The ledger refuses the move if any line of the original transaction is
 reconciled. Explain that the transaction was already reconciled and follow
 the authorized next step, if any, from the tool error.
 
+### Fix many postings at once
+
+When the owner asks to move a group of posted lines to another category, use
+`txn_bulk_recategorize` or `bk txn bulk recategorize` when listed. Select the
+lines with the `txn_list` filters plus the required source `account`. Every
+bulk call needs at least one narrowing filter, such as a date range,
+description, amount bound, reference, metadata value or tax category.
+
+1. Call the tool with `dry_run: true`. Tell the owner the matched count, the
+   `debit`, `credit` and `net` totals for each currency, the sample, and any
+   `excluded` lines with their reasons.
+2. After the owner confirms, apply with the dry run's `selection_token`. If
+   the filters now match other lines, the call returns `SELECTION_CHANGED` and
+   writes nothing. Run a new dry run and confirm again.
+3. Report the single returned `receipt_id`. Passing it to `audit_undo` reverses
+   every move of the batch still in effect.
+
+A selection over 500 lines returns `BATCH_LIMIT_EXCEEDED` with the limit and
+the matched count. Narrow it, for example by date range, and run each part.
+Use `txn_bulk_associate` to link the matched transactions to one customer or
+vendor, and `txn_bulk_attribute` to attribute each matched entry in full to
+one project. Those two have no single-step undo, so confirm the dry run with
+the owner before applying. With propose-only access, each call returns one
+pending proposal that freezes the matched lines for the browser review queue.
+
 ### Change managed access in chat
 
 If an expected tool is missing, check `agent_access` in `setup_status` or
@@ -527,6 +552,28 @@ If the tools return a pending proposal ID, get a review link with
 Account renames and invoice, bill, and allocation requests use the same
 browser review queue. Wait for approval before using a proposed record or
 allocation.
+
+## Record which invoice a payment covers
+
+When the owner asks you to record a payment from a customer or to a vendor, ask
+which invoice or bill it covers, then record that link as you post.
+
+- For a typed invoice or bill (`document_draft` and `document_issue`), post the
+  payment and apply it with `document_allocate`. One call can split a payment
+  across several documents.
+- For a charge posted as a plain journal with `txn_post`, post the payment
+  with `meta` `{"applies_to":"INV-102"}`, using the charge's reference, or
+  `"txn:<id>"` for its transaction ID. Check `settlement_link` in the result.
+- For a payment already posted without a link, call `txn_link` with kind
+  `payment`, the payment as `source_id` and the charge as `target_id`.
+  `applies_to` is reserved, so `txn_meta_set` cannot add it afterwards.
+
+`report` with `kind: "aging"` applies allocations and these links before
+falling back to oldest-first matching. Read `matching` for how much was applied
+by link and how much by fallback, and explain every `unmatched_links` entry to
+the owner with its reason. `document_aging` ages typed documents by due date.
+Report one or the other for a balance. Invoice and bill postings appear in
+both, so never add their totals together.
 
 ## Refresh and review an authorized bank feed
 
@@ -870,6 +917,46 @@ in chat. Use the tool results for structured details. Acknowledge only
 delivered pages with `changes_mark_seen` (`audit mark-seen --through CURSOR`
 on the CLI). If the receipt tools are missing, use the write results and
 `audit_log` (`audit log --company COMPANY` on the CLI) to explain what was saved.
+
+### Write richer rules and apply them to posted lines
+
+Besides `contains`, a rule can match `direction` (`inflow` or `outflow`),
+`amount_eq`, `amount_gt` or `amount_lt` in major units, and `counterparty`.
+Give at least one condition. A rule fires only when all of its conditions
+hold, so use `direction` to send a merchant's refunds somewhere other than its
+charges. A `counterparty` condition uses the transaction's link. For a
+transaction without one, it looks for the counterparty's name as whole words
+of the description, ignoring case and accents. A name with no word of three or
+more letters or digits, such as "BP", matches only through a link. `rule_create`
+and `rule_amend` then return a `warnings` entry. Relay it to the owner.
+
+Optional `set_counterparty` and `set_project` link the counterparty and
+attribute the categorized line to a project when the rule fires. Statement and
+bank-feed imports run these actions and name the firing rule in each line's
+`rule` field. An action that cannot run is listed in `skipped_actions` with a
+`reason`, and the line is still categorized. Tell the owner what was skipped
+and why. `rule_list` marks a rule whose account, counterparty or project is
+archived in `inactive`. Offer to restore the target or amend the rule.
+
+To categorize lines already posted, use `rule_apply` when listed.
+
+1. Call it with the category or suspense `account` the lines sit on, an
+   optional `from` and `to`, an optional `rule`, and `dry_run: true`. Report the
+   matched count, the totals, which rule fired for each sample line and what it
+   would link or attribute, any `blocked` lines with their reasons, and any
+   `inactive_rules`.
+2. After the owner confirms, apply with the dry run's `selection_token`.
+3. When lines move, report the returned `receipt_id` and offer undo with
+   `audit_undo`. Undo reverses the moves and their project attributions and
+   keeps counterparty links. It lists them in `remaining_counterparty_links`.
+   Change a link with `counterparty_associate`.
+
+When no line moves, the result has `no_batch_receipt: "actions_only"`. Each
+link or attribution then has its own receipt on its line. Naming a bank, card
+or other asset or liability account returns `RULE_STATEMENT_ACCOUNT`. Use
+`txn_bulk_recategorize` for lines on those accounts. With propose-only access,
+the call returns one pending proposal that freezes each line's rule,
+destination and actions.
 
 ### Apply the standing instructions
 
