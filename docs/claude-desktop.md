@@ -139,20 +139,25 @@ when the service is unavailable, without writing a credential; failures include 
 and a separate sanitized `technical_detail` field in its JSON `data.keyring`
 result. Backend error text and credential bytes are never included.
 
-## Claude Code and local Cowork plugin
+## Claude plugin
 
-Download `claude-plugin.zip` from the signed Desktop release and upload it at
-**Customize > Plugins > Add > Upload plugin**. Install Beankeeper Desktop with
-its graphical installer first. The plugin carries the same guide as the chat
-extension and runs the installed `bk mcp extension`. The host must find `bk`
-on its executable search path; ask your agent or support to check the host's
-environment if it cannot connect. The plugin contains no executable.
+The Beankeeper plugin is how people find Beankeeper in Claude's plugin
+directory. It carries the same guide as the chat extension and nothing that
+runs: no connection, no executable. Claude's directory no longer accepts
+`.mcpb` files, and a plugin's files must stay under 5 MiB, so the plugin
+cannot carry the extension that installs Beankeeper. The guide sends the owner
+to that one download instead.
 
-The local MCP server loads in Claude Code and Cowork sessions running on your
-computer. Chat ignores it, so keep using `.mcpb` for Claude app chat. Uploading
-the plugin alone does not connect chat to your local books.
+Add it from the directory, from the marketplace
+[Govcraft/beankeeper-claude-plugins](https://github.com/Govcraft/beankeeper-claude-plugins),
+or by uploading `claude-plugin.zip` from the signed Desktop release at
+**Customize > Plugins > Add > Upload plugin**. Adding the plugin alone does not
+connect Claude to your local books. In the Claude app, chat and Cowork tasks
+connect through the `.mcpb` extension, which runs on your computer. A Cowork
+task runs its shell commands in a sandbox, so the guide never installs
+Beankeeper from one. Claude Code connects through `bk agents connect`.
 [Plugin structure](https://claude.com/docs/plugins/build) and
 [platform support](https://claude.com/docs/plugins/platform-support).
 
-The marketplace publishing tree is prepared in this repository. Publishing
-Govcraft/beankeeper-claude-plugins is a PM follow-up.
+The marketplace repository is generated from this one. See
+[Claude plugin and marketplace](RELEASE.md#claude-plugin-and-marketplace).

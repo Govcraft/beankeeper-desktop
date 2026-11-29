@@ -361,10 +361,14 @@ publishing tree in `staging/claude-marketplace/`, including `plugins/beankeeper/
 The collect job builds the plugin before checksumming, signing, and attesting
 release assets. The plugin version comes from the workspace release version;
 no source manifest version is maintained separately. The guide is copied from
-root `SKILL.md`, and the plugin references installed `bk` via PATH, with no
-`bin/` directory or bundled binary. `.mcpb` remains the chat extension artifact.
+root `SKILL.md`. The plugin carries the guide only: the command refuses a
+`.mcp.json` or an `mcpServers` entry, and there is no `bin/` directory or
+bundled binary. `.mcpb` remains the artifact that installs Beankeeper and
+connects the Claude app.
 
 Download the `claude-marketplace` workflow artifact to get the publishing tree,
-including the hidden `.claude-plugin` catalogs. The PM publishes it to
-Govcraft/beankeeper-claude-plugins after the Desktop release.
-`claude-plugin.zip` is the signed release download.
+including the hidden `.claude-plugin` catalogs. After the Desktop release,
+replace the contents of Govcraft/beankeeper-claude-plugins with that tree and
+push to its default branch. Claude's plugin directory follows that branch and
+picks up the new version on its own. `claude-plugin.zip` is the signed release
+download.
