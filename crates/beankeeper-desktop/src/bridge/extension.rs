@@ -116,6 +116,9 @@ fn initial_tools(file_imports: bool) -> Result<Vec<Tool>, BridgeError> {
     if file_imports {
         crate::imports::amend_tool_definitions(&mut tools);
     }
+    // Upstream routed its descriptions for the full owner catalog; the managed
+    // preset lists fewer ledger tools, so route them again for this list.
+    beankeeper_cli::mcp::drop_uncallable_mentions(&mut tools);
     Ok(tools)
 }
 
@@ -687,6 +690,45 @@ mod tests {
                 .chain(imports),
         );
         assert!(missing.is_empty(), "{missing:#?}");
+    }
+
+    /// A description that names a ledger tool this list leaves out sends the
+    /// agent to a call it cannot make.
+    #[test]
+    fn initial_descriptions_name_only_listed_ledger_tools() -> Result<(), BridgeError> {
+        use beankeeper_cli::operation::{Exposure, Operation};
+
+        let ledger: std::collections::BTreeSet<&str> = Operation::ALL
+            .iter()
+            .filter_map(|operation| match operation.exposure() {
+                Exposure::Both(name) | Exposure::McpOnly(name, _) => Some(name),
+                Exposure::Grouped(_) | Exposure::CliOnly(_) => None,
+            })
+            .collect();
+        for file_imports in [false, true] {
+            let tools = initial_tools(file_imports)?;
+            let listed: std::collections::BTreeSet<&str> =
+                tools.iter().map(|tool| tool.name.as_ref()).collect();
+            assert!(
+                ledger.iter().any(|name| !listed.contains(name)),
+                "the managed preset should leave some ledger tool out"
+            );
+            let dangling: Vec<String> = tools
+                .iter()
+                .flat_map(|tool| {
+                    let description = tool.description.as_deref().unwrap_or_default();
+                    description
+                        .split(|character: char| {
+                            !(character.is_ascii_alphanumeric() || character == '_')
+                        })
+                        .filter(|word| ledger.contains(word) && !listed.contains(word))
+                        .map(|word| format!("{} names {word}", tool.name))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            assert!(dangling.is_empty(), "{dangling:#?}");
+        }
+        Ok(())
     }
 
     #[test]

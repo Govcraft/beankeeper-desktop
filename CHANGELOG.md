@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-30
+
+- Stop agent tool descriptions from pointing to approval, funding and setup tools the agent's connection does not list, such as `txn_approve`, `document_approve` and `payroll_fund`.
+- Say what the contractor tax preview, VAT report, financial summary, audit receipts, project creation and inform preference tools return, and when to use each instead of its neighbors.
+- Adopt Beankeeper Core 0.45.1. The ledger schema stays at 58.
+- Refresh the issuer-signed revocation snapshot.
+
 ## [1.3.0] - 2026-11-30
 
 - Describe every input of every agent tool, including where each ID, revision or token comes from and its default, and say when to use each tool instead of its neighbors and how to correct what it records.
