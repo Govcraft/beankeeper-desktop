@@ -2,8 +2,6 @@
 
 ## [Unreleased]
 
-- Pin the ledger library and CLI to the beankeeper-cli-v0.45.0 release tag.
-
 ## [1.3.0] - 2026-11-30
 
 - Describe every input of every agent tool, including where each ID, revision or token comes from and its default, and say when to use each tool instead of its neighbors and how to correct what it records.
