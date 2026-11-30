@@ -12,6 +12,19 @@ from catalog import ROOT, families, msrv_toolchain
 from gate import expectations
 
 GITHUB = ROOT / ".github"
+HARNESSES = ROOT / "scripts/tests"
+PRODUCTION_LICENSE_HOST = "license.beankeeper.govcraft.ai"
+# Harnesses that provision a service run setup, which starts a license trial.
+PROVISIONING_HARNESSES = (
+    "service-lifecycle.py",
+    "skill-install-posix.py",
+    "skill-install-windows.ps1",
+)
+# Harnesses that never run setup or a license command.
+NON_PROVISIONING_HARNESSES = {
+    "prepare-native-keychain.sh": "prepares the credential store only",
+    "install-windows.ps1": "installs with -NoService and mocked downloads",
+}
 COMPILING_WORKFLOWS = ("ci.yml", "packaging.yml", "cache-maintenance.yml", "bump-core-release.yml")
 
 
@@ -65,6 +78,39 @@ class WorkflowConsistencyTests(unittest.TestCase):
                     self.assertRegex(reference, r"@sha256:[0-9a-f]{64}$", path)
                 else:
                     self.assertRegex(reference, r"@[0-9a-f]{40}$", path)
+
+    def test_no_workflow_names_the_production_license_service(self):
+        # Release trust comes only from packaging/license-embed.json.
+        for path in GITHUB.rglob("*.yml"):
+            self.assertNotIn(PRODUCTION_LICENSE_HOST, path.read_text(), path)
+
+    def test_release_builds_never_embed_staging_trust(self):
+        self.assertNotIn("license-staging", text("actions/release-build/action.yml"))
+
+    def test_every_workflow_harness_is_classified_for_license_trials(self):
+        referenced = set()
+        for path in GITHUB.rglob("*.yml"):
+            referenced |= set(
+                re.findall(r"scripts/tests/([\w-]+\.(?:py|ps1|sh))\b", path.read_text())
+            )
+        referenced = {name for name in referenced if not name.startswith("test_")}
+        known = set(PROVISIONING_HARNESSES) | NON_PROVISIONING_HARNESSES.keys()
+        self.assertLessEqual(referenced, known, "classify new harnesses for license trials")
+
+    def test_provisioning_harnesses_force_the_staging_license_service(self):
+        sys.path.insert(0, str(HARNESSES))
+        from staging_license import STAGING_URL
+
+        for name in PROVISIONING_HARNESSES:
+            contents = (HARNESSES / name).read_text(encoding="utf-8")
+            if name.endswith(".py"):
+                self.assertIn("from staging_license import staging_environment", contents, name)
+                self.assertIn("staging_environment(os.environ)", contents, name)
+                self.assertNotIn("dict(os.environ)", contents, name)
+            else:
+                self.assertIn("BEANKEEPER_LICENSE_ENVIRONMENT = 'staging'", contents, name)
+                self.assertIn(f"BEANKEEPER_LICENSE_SERVICE_URL = '{STAGING_URL}'", contents, name)
+                self.assertIn("packaging\\license-staging-keys.json", contents, name)
 
     def test_msrv_job_name_matches_the_workspace(self):
         major_minor = msrv_toolchain().rsplit(".", 1)[0]

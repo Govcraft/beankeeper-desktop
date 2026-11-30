@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 
+from staging_license import staging_environment
+
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "Govcraft/beankeeper-desktop"
 DOWNLOAD_BASE = "https://beankeeper.app/download"
@@ -181,7 +183,8 @@ def exercise(target, artifacts, published):
         home = sandbox / "profile"
         codex = home / ".codex"
         (home / ".claude").mkdir(parents=True)
-        env = dict(os.environ)
+        # The guide's `bk service install` starts a trial; it must only reach staging.
+        env = staging_environment(os.environ)
         config = native_config(env, sandbox)
         for name in ("BEANKEEPER_DB", "BEANKEEPER_PASSPHRASE_CMD", "BK_AGENT_TOKEN", "BK_VERSION", "BK_DOWNLOAD_BASE"):
             env.pop(name, None)

@@ -173,12 +173,20 @@ jobs:
       - name: Prepare the native credential store
         if: runner.os != 'Windows'
         run: bash scripts/tests/prepare-native-keychain.sh
+      # The harness points setup's trial at the staging license service; the
+      # binary itself refuses production on GitHub Actions. Official stable
+      # builds (release_policy.rs) trust only production keys, so their staging
+      # trial cannot unlock writes and the test asserts that gate instead.
       - name: Exercise the packaged Claude extension and doctor
+        env:
+          OFFICIAL: ${{ inputs.sign && '1' || '0' }}
         run: |
           executable=bk
           if [[ "$RUNNER_OS" == Windows ]]; then executable=bk.exe; fi
+          licensing=free
+          if [[ "$OFFICIAL" == 1 && "$VERSION" != *-* && "$VERSION" != 0.* ]]; then licensing=enforced; fi
           python scripts/tests/service-lifecycle.py "staging/bk-$VERSION-$TARGET/$executable" \
-            --extension "dist/bk-$VERSION-$TARGET.mcpb"
+            --extension "dist/bk-$VERSION-$TARGET.mcpb" --licensing "$licensing"
       - name: Test the agent install guide on Linux and macOS
         if: runner.os != 'Windows'
         run: python scripts/tests/skill-install-posix.py --target "$TARGET"

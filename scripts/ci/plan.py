@@ -67,6 +67,7 @@ RULES: tuple[tuple[str, Checks, str], ...] = (
     ("scripts/test-navigation-browser.py", NOTHING, "manual browser helper"),
     ("scripts/tests/test_install.py", NOTHING, "Python helper test"),
     ("scripts/tests/test_release.py", NOTHING, "Python helper test"),
+    ("scripts/tests/test_staging_license.py", NOTHING, "Python helper test"),
     # Embedded by include_str! and exercised by the install-guide tests.
     (
         "SKILL.md",
@@ -84,6 +85,12 @@ RULES: tuple[tuple[str, Checks, str], ...] = (
         RUST | packaging(ALL_TARGETS),
         "embedded license trust",
     ),
+    # Rust tests read it; every service-provisioning harness trusts it at runtime.
+    (
+        "packaging/license-staging-keys.json",
+        RUST | packaging(ALL_TARGETS),
+        "CI staging license trust",
+    ),
     (
         "packaging/revocations.json",
         RUST | packaging(ALL_TARGETS),
@@ -100,6 +107,11 @@ RULES: tuple[tuple[str, Checks, str], ...] = (
         "scripts/tests/service-lifecycle.py",
         Checks(service=True, packaging=REPRESENTATIVE_TARGETS),
         "service and packaged-extension test",
+    ),
+    (
+        "scripts/tests/staging_license.py",
+        Checks(service=True, packaging=REPRESENTATIVE_TARGETS | POSIX_TARGETS),
+        "CI staging license environment",
     ),
     (
         "scripts/tests/prepare-native-keychain.sh",
