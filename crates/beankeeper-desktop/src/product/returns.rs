@@ -18,7 +18,6 @@ use std::{
     io::{self, Read},
     path::Path,
     str::FromStr,
-    time::Duration,
 };
 
 pub(crate) const POLICY: &str = "Returns within 60 days of purchase are refunded automatically. If the 60-day window has closed, the return is not accepted, your license stays active and nothing changes. Confirming requests the return and refund. Paid features stop on this computer on success. Your books stay yours and readable. Your books are never touched.";
@@ -329,6 +328,7 @@ enum Outcome {
     LicenseRevoked,
     RefundUnavailable,
     ServiceUnavailable,
+    ProductionRefused,
     LocalUnavailable,
     ChooseLicense,
     NoLicenseInstalled,
@@ -361,6 +361,9 @@ impl Outcome {
             }
             Self::ServiceUnavailable => {
                 "The return service could not complete your request. Your local license was kept. Try again or contact support@beankeeper.app."
+            }
+            Self::ProductionRefused => {
+                "This test run may not contact the production license service. Your local license was kept."
             }
             Self::LocalUnavailable => {
                 "Desktop could not finish updating its local license records. Your books were never touched. Try again or contact support@beankeeper.app."
@@ -457,16 +460,12 @@ struct ReturnService {
 }
 impl ReturnService {
     fn configured() -> Result<Self, Outcome> {
-        let configured = std::env::var("BEANKEEPER_LICENSE_SERVICE_URL")
-            .ok()
-            .filter(|url| !url.is_empty())
-            .or_else(|| {
-                super::embedded_license_trust()
-                    .service_url
-                    .map(str::to_owned)
-            })
-            .ok_or(Outcome::ServiceUnavailable)?;
-        Self::try_from(configured.as_str())
+        LicenseServiceUrl::from_process()
+            .map_err(|error| match error {
+                ProductError::ProductionLicenseServiceRefused(_) => Outcome::ProductionRefused,
+                _ => Outcome::ServiceUnavailable,
+            })?
+            .try_into()
     }
     fn return_license(
         &self,
@@ -513,20 +512,10 @@ impl ReturnService {
         Err(map_failure(status, &bytes))
     }
 }
-impl TryFrom<&str> for ReturnService {
+impl TryFrom<LicenseServiceUrl> for ReturnService {
     type Error = Outcome;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let origin: LicenseServiceUrl = value
-            .parse()
-            .map_err(|_: ProductError| Outcome::ServiceUnavailable)?;
-        let mut builder = reqwest::blocking::Client::builder()
-            .https_only(origin.requires_https())
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15));
-        if origin.bypasses_proxy() {
-            builder = builder.no_proxy();
-        }
-        let http = builder.build().map_err(|_| Outcome::ServiceUnavailable)?;
+    fn try_from(origin: LicenseServiceUrl) -> Result<Self, Self::Error> {
+        let http = origin.client().map_err(|_| Outcome::ServiceUnavailable)?;
         Ok(Self { origin, http })
     }
 }
@@ -663,8 +652,9 @@ mod tests {
         replies: Vec<(u16, String)>,
     ) -> Result<(ReturnService, thread::JoinHandle<()>), Box<dyn std::error::Error>> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
-        let service =
-            ReturnService::try_from(format!("http://{}", listener.local_addr()?).as_str())?;
+        let service = ReturnService::try_from(
+            format!("http://{}", listener.local_addr()?).parse::<LicenseServiceUrl>()?,
+        )?;
         let worker = thread::spawn(move || {
             for (index, (status, body)) in replies.into_iter().enumerate() {
                 let (mut stream, _) = listener.accept().expect("accept request");

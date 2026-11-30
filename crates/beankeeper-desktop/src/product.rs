@@ -21,6 +21,7 @@ use std::{
 };
 
 mod activation;
+mod license_service;
 pub(crate) mod mcp;
 pub(crate) mod removal;
 mod report;
@@ -31,6 +32,7 @@ pub(crate) mod returns;
 
 pub use activation::Storefront;
 use activation::{ActivationInputs, ActivationSource};
+pub use license_service::{LicenseEnvironment, ProductionRefusal};
 use report::{LicenseInventory, LicenseReport, TrialNotice, TrialNoticeStore};
 
 /// Product command errors, with secret-bearing service diagnostics discarded.
@@ -42,6 +44,8 @@ pub enum ProductError {
     ServiceUrlMissing,
     ServiceUrlInvalid,
     ServiceUrlInsecure,
+    LicenseEnvironmentInvalid,
+    ProductionLicenseServiceRefused(ProductionRefusal),
     EmbeddedPublicKeysInvalid,
     EmbeddedPublicKeysNotObject,
     EmbeddedTrustEncoding,
@@ -83,6 +87,10 @@ impl fmt::Display for ProductError {
             Self::ServiceUrlInsecure => f.write_str(
                 "The license service must use HTTPS or be on this computer.",
             ),
+            Self::LicenseEnvironmentInvalid => f.write_str(
+                "BEANKEEPER_LICENSE_ENVIRONMENT must be production or staging.",
+            ),
+            Self::ProductionLicenseServiceRefused(reason) => reason.fmt(f),
             Self::EmbeddedPublicKeysInvalid => f.write_str("embedded public keys are not valid JSON"),
             Self::EmbeddedPublicKeysNotObject => f.write_str("embedded public keys must be a JSON object"),
             Self::EmbeddedTrustEncoding => f.write_str("cannot encode embedded license trust"),

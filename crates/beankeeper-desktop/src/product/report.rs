@@ -491,6 +491,7 @@ pub(super) enum LicenseErrorCode {
     LicenseInvalid,
     LicenseUnverified,
     LicenseConfiguration,
+    LicenseProductionRefused,
     LicenseWrongMajor,
     LicenseUnavailable,
     #[serde(rename = "LICENSE_WORKER_FAILED")]
@@ -516,6 +517,7 @@ impl fmt::Display for LicenseErrorCode {
             Self::LicenseInvalid => f.write_str("Desktop could not read that license. Use the original license from your purchase or grant."),
             Self::LicenseUnverified => f.write_str("Desktop could not verify that license. Use the original license from your purchase or grant."),
             Self::LicenseConfiguration => f.write_str("This installation is missing a working license configuration."),
+            Self::LicenseProductionRefused => f.write_str("This test run may not contact the production license service."),
             Self::LicenseUnavailable => f.write_str("Desktop could not read or save the license information on this computer."),
             Self::WorkerFailed => ProductError::LicenseWorkerFailed.fmt(f),
         }
@@ -538,9 +540,11 @@ impl From<&ProductError> for LicenseErrorCode {
             ProductError::LicenseRevoked(_) => Self::LicenseRevoked,
             ProductError::InvalidLicenseInput => Self::LicenseInvalid,
             ProductError::License(error) => Self::from(error.as_ref()),
+            ProductError::ProductionLicenseServiceRefused(_) => Self::LicenseProductionRefused,
             ProductError::ServiceUrlMissing
             | ProductError::ServiceUrlInvalid
             | ProductError::ServiceUrlInsecure
+            | ProductError::LicenseEnvironmentInvalid
             | ProductError::EmbeddedPublicKeysInvalid
             | ProductError::EmbeddedPublicKeysNotObject
             | ProductError::EmbeddedTrustEncoding
@@ -594,6 +598,7 @@ impl fmt::Display for LicenseResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::product::ProductionRefusal;
 
     #[test]
     fn notice_store_derives_messages_and_reports_failures() -> Result<(), Box<dyn std::error::Error>>
@@ -693,6 +698,14 @@ mod tests {
             (ProductError::ServiceUrlMissing, "LICENSE_CONFIGURATION"),
             (ProductError::ServiceUrlInvalid, "LICENSE_CONFIGURATION"),
             (ProductError::ServiceUrlInsecure, "LICENSE_CONFIGURATION"),
+            (
+                ProductError::LicenseEnvironmentInvalid,
+                "LICENSE_CONFIGURATION",
+            ),
+            (
+                ProductError::ProductionLicenseServiceRefused(ProductionRefusal::GitHubActions),
+                "LICENSE_PRODUCTION_REFUSED",
+            ),
             (ProductError::InvalidLicenseInput, "LICENSE_INVALID"),
             (LicenseError::Signature.into(), "LICENSE_UNVERIFIED"),
             (ProductError::LicenseWorkerFailed, "LICENSE_WORKER_FAILED"),
