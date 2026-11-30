@@ -16,6 +16,7 @@ import subprocess
 import tarfile
 import tempfile
 import tomllib
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -28,6 +29,7 @@ TARGETS = {
     "x86_64-pc-windows-msvc": None,
 }
 TAG_PREFIX = "beankeeper-desktop-v"
+STAGING_LICENSE_HOST = "license-staging.beankeeper.govcraft.ai"
 LINUX_GLIBC_CEILING = (2, 35, 0)
 
 
@@ -554,6 +556,9 @@ def write_license_env():
     url = os.environ.get("BEANKEEPER_LICENSE_SERVICE_URL") or config["service_url"]
     if not keys.strip() or not url.strip():
         raise ValueError("license embed requires public keys and a service URL")
+    # CI exercises staging at runtime; a release must never embed it.
+    if urllib.parse.urlsplit(url).hostname == STAGING_LICENSE_HOST:
+        raise ValueError("release builds must not embed the staging license service")
     dest = os.environ.get("GITHUB_ENV")
     body = (
         "BEANKEEPER_LICENSE_PUBLIC_KEYS_JSON<<EOF\n"
