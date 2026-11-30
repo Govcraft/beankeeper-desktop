@@ -33,6 +33,7 @@ impl Setup {
         cmd.env("BEANKEEPER_NO_UPDATE_CHECK", "1")
             .env("BEANKEEPER_DESKTOP_STATE_DIR", self.path("state"))
             .env_remove("BEANKEEPER_LICENSE_SERVICE_URL")
+            .env_remove("BEANKEEPER_LICENSE_ENVIRONMENT")
             .env_remove("BEANKEEPER_LICENSE_KEYS_FILE");
         for name in [
             "BK_AGENT_TOKEN",

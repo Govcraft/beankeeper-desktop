@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Keep CI and test runs off the production license service: they use staging, and Desktop refuses production trials on GitHub Actions unless production is selected explicitly.
+
 ## [1.2.0] - 2026-11-28
 
 - Make the Claude plugin guide-only so it can be listed in Claude's plugin directory, and teach the guide to send Cowork owners to the Claude app download instead of installing from a sandboxed task.

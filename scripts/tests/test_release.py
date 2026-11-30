@@ -178,6 +178,19 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('python scripts/release.py revocations --tag "$RELEASE_TAG"', preflight)
         self.assertIn("needs: preflight", packaging)
 
+    def test_license_env_embeds_production_and_refuses_staging(self):
+        cleared = {"BEANKEEPER_LICENSE_SERVICE_URL": "", "BEANKEEPER_LICENSE_PUBLIC_KEYS_JSON": "",
+                   "GITHUB_ENV": ""}
+        with patch.dict(os.environ, cleared), patch("sys.stdout", new_callable=io.StringIO) as out:
+            release.write_license_env()
+        committed = json.loads((ROOT / "packaging/license-embed.json").read_text())
+        self.assertIn(f"BEANKEEPER_LICENSE_SERVICE_URL<<EOF\n{committed['service_url']}\nEOF", out.getvalue())
+        for url in ("https://license-staging.beankeeper.govcraft.ai",
+                    "https://LICENSE-STAGING.beankeeper.govcraft.ai:443/"):
+            staging = dict(cleared, BEANKEEPER_LICENSE_SERVICE_URL=url)
+            with patch.dict(os.environ, staging), self.assertRaisesRegex(ValueError, "staging"):
+                release.write_license_env()
+
     def test_stable_revocations_accept_committed_issuer_export(self):
         with patch.dict(os.environ, {"BEANKEEPER_LICENSE_PUBLIC_KEYS_JSON": ""}):
             release.validate_release_revocations("1.0.1")

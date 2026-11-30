@@ -36,6 +36,12 @@ $environment = @{
     BEANKEEPER_PASSPHRASE_CMD = $null
     BK_AGENT_TOKEN = $null
     BEANKEEPER_NO_UPDATE_CHECK = '1'
+    # The guide's service install starts a trial. Mirror scripts/tests/staging_license.py:
+    # new binaries honor the environment, published ones the URL override.
+    BEANKEEPER_LICENSE_ENVIRONMENT = 'staging'
+    BEANKEEPER_LICENSE_SERVICE_URL = 'https://license-staging.beankeeper.govcraft.ai'
+    BEANKEEPER_LICENSE_KEYS_FILE = Join-Path $root 'packaging\license-staging-keys.json'
+    BEANKEEPER_LICENSE_PUBLIC_KEYS_JSON = $null
     BEANKEEPER_SERVICE_DATA_DIR = Join-Path $sandbox 'data'
     BEANKEEPER_DESKTOP_STATE_DIR = Join-Path $sandbox 'state'
     BEANKEEPER_SERVICE_LOG_DIR = Join-Path $sandbox 'logs'

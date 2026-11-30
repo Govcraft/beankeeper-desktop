@@ -594,6 +594,9 @@ To activate a locally issued license (no storefront), build with the issuer
 public key and then activate the license file. Runtime
 `BEANKEEPER_LICENSE_KEYS_FILE` and `BEANKEEPER_LICENSE_SERVICE_URL` override the
 built-in values. HTTP is allowed only for a loopback license service.
+`BEANKEEPER_LICENSE_ENVIRONMENT=staging` selects the staging license service and
+refuses production. On GitHub Actions, Desktop refuses the production license
+service unless `BEANKEEPER_LICENSE_ENVIRONMENT=production` is set explicitly.
 
 ```sh
 # KEY_ID and PUBLIC_KEY come from beankeeper-license keygen / public-key

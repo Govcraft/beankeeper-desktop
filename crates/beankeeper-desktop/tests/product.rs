@@ -12,7 +12,9 @@ fn command(directory: &std::path::Path) -> Command {
         .env("BEANKEEPER_DESKTOP_STATE_DIR", directory.join("state"))
         .env("BEANKEEPER_LICENSE_KEYS_FILE", directory.join("keys.json"))
         .env("BEANKEEPER_NO_UPDATE_CHECK", "1")
-        .env_remove("BEANKEEPER_LICENSE_SERVICE_URL");
+        .env_remove("BEANKEEPER_LICENSE_SERVICE_URL")
+        .env_remove("BEANKEEPER_LICENSE_ENVIRONMENT")
+        .env_remove("GITHUB_ACTIONS");
     command
 }
 
@@ -241,6 +243,65 @@ fn redemption_requires_configured_service_and_trust_before_claim_consumption() -
         .output()?;
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("BEANKEEPER_LICENSE_SERVICE_URL"));
+    Ok(())
+}
+
+/// The production host on a closed port: if the guard ever regressed, the
+/// request would fail locally instead of starting a real trial.
+const PRODUCTION_CLOSED_PORT: &str = "https://license.beankeeper.govcraft.ai:1";
+
+#[test]
+fn ci_and_staging_runs_refuse_the_production_license_service_before_any_request() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(
+        dir.path().join("keys.json"),
+        include_bytes!("fixtures/license-public-keys.json"),
+    )?;
+    // The trial is only requested for existing books; the ledger is never opened.
+    fs::write(dir.path().join("books.db"), b"")?;
+    let cases: [(&[(&str, &str)], &str); 3] = [
+        (&[("GITHUB_ACTIONS", "true")], "GitHub Actions"),
+        (
+            &[("BEANKEEPER_LICENSE_ENVIRONMENT", "staging")],
+            "BEANKEEPER_LICENSE_ENVIRONMENT=staging",
+        ),
+        (
+            &[
+                ("GITHUB_ACTIONS", "true"),
+                ("BEANKEEPER_LICENSE_ENVIRONMENT", "staging"),
+            ],
+            "BEANKEEPER_LICENSE_ENVIRONMENT=staging",
+        ),
+    ];
+    for (variables, reason) in cases {
+        let mut trial = command(dir.path());
+        trial
+            .env("BEANKEEPER_LICENSE_SERVICE_URL", PRODUCTION_CLOSED_PORT)
+            .envs(variables.iter().copied())
+            .arg("--db")
+            .arg(dir.path().join("books.db"))
+            .args(["--json", "license", "trial"]);
+        let output = trial.output()?;
+        assert!(!output.status.success(), "{variables:?}");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(text.contains("LICENSE_PRODUCTION_REFUSED"), "{text}");
+        assert!(text.contains(reason), "{text}");
+    }
+    let invalid = command(dir.path())
+        .env("BEANKEEPER_LICENSE_ENVIRONMENT", "prod")
+        .env("BEANKEEPER_LICENSE_SERVICE_URL", PRODUCTION_CLOSED_PORT)
+        .arg("--db")
+        .arg(dir.path().join("books.db"))
+        .args(["--json", "license", "trial"])
+        .output()?;
+    assert!(!invalid.status.success());
+    let text = String::from_utf8_lossy(&invalid.stderr);
+    assert!(text.contains("LICENSE_CONFIGURATION"), "{text}");
+    assert!(!dir.path().join("state/machine-token").exists());
     Ok(())
 }
 

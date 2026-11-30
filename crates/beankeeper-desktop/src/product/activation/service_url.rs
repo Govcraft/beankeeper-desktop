@@ -1,8 +1,9 @@
-use std::{net::IpAddr, str::FromStr};
+use std::{net::IpAddr, str::FromStr, time::Duration};
 
 use reqwest::Url;
 
 use super::ProductError;
+use crate::product::LicenseEnvironment;
 
 /// A license service origin that can safely receive claim and recovery codes.
 pub(in crate::product) struct LicenseServiceUrl(Url);
@@ -43,6 +44,25 @@ impl LicenseServiceUrl {
         let mut url = self.0.clone();
         url.set_path(path);
         url
+    }
+
+    /// The known issuer deployment behind this origin, if any.
+    pub(in crate::product) fn environment(&self) -> Option<LicenseEnvironment> {
+        self.0.host_str().and_then(LicenseEnvironment::from_host)
+    }
+
+    /// A client that never follows redirects away from this origin.
+    pub(in crate::product) fn client(&self) -> reqwest::Result<reqwest::blocking::Client> {
+        let builder = reqwest::blocking::Client::builder()
+            .https_only(self.requires_https())
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(15));
+        if self.bypasses_proxy() {
+            builder.no_proxy()
+        } else {
+            builder
+        }
+        .build()
     }
 }
 

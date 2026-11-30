@@ -23,6 +23,8 @@ import urllib.request
 import urllib.error
 import zipfile
 
+from staging_license import staging_environment
+
 
 def safe_log_tail(path):
     if not path.exists():
@@ -145,7 +147,7 @@ def extension_session(launcher, arguments, env):
                 reader.join(timeout=10)
 
 
-def setup_in_extension(launcher, arguments, env, definition):
+def setup_in_extension(launcher, arguments, env, definition, licensing):
     with extension_session(launcher, arguments, env) as (request, tool, notifications):
         pre_setup_tools = {entry["name"] for entry in request("tools/list", {})["tools"]}
         expected_tools = {
@@ -208,6 +210,19 @@ def setup_in_extension(launcher, arguments, env, definition):
         assert not company_list.get("isError"), company_list
         companies = json.loads(company_list["content"][0]["text"])
         company = companies[0]["slug"]
+        # Setup requested its trial from staging. Unofficial builds allow writes
+        # without a license; official builds trust only production keys, so a
+        # staging trial can never unlock them. Prove that gate instead of writing.
+        license = tool("license_status")["structuredContent"]
+        notice = (license.get("trial_notice") or {}).get("code")
+        print(f"License after staging setup: writable={license.get('writable')} trial_notice={notice}")
+        assert license.get("writable") is (licensing == "free"), license
+        if licensing == "enforced":
+            denied = tool("counterparty_create", {
+                "company": company, "name": "Package Test Customer", "role": "customer",
+            })
+            assert denied["isError"], denied
+            return
         assert "bank_feed_connect" not in tools and "bank_feed_disconnect" not in tools
         feeds = tool("bank_feed_connections", {"company": company})
         assert not feeds.get("isError"), feeds
@@ -236,7 +251,7 @@ def setup_in_extension(launcher, arguments, env, definition):
         assert tool("setup_status")["structuredContent"]["companies"] == ledger["companies"]
 
 
-def exercise_extension(binary, root, base_env, bundle=None):
+def exercise_extension(binary, root, base_env, bundle=None, licensing="free"):
     """Exercise the MCPB launch command with a fresh native service registration."""
     parent = root / "fresh extension"
     cache = parent / "Claude cache"
@@ -296,7 +311,7 @@ def exercise_extension(binary, root, base_env, bundle=None):
     assert not definition.exists() and not definition.is_symlink(), "service must start unregistered"
 
     try:
-        setup_in_extension(launcher, arguments, env, definition)
+        setup_in_extension(launcher, arguments, env, definition, licensing)
 
         # Startup points outside the extension cache, allowing the host app to
         # replace or remove the bundle while the service and books are intact.
@@ -394,12 +409,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--extension", type=Path, help="exercise the packaged Claude extension only")
+    parser.add_argument(
+        "--licensing", choices=("free", "enforced"), default="free",
+        help="enforced for official release builds, whose writes need a production license")
     args = parser.parse_args()
     if os.environ.get("CI") != "true":
         parser.error("requires CI=true and a disposable runner")
     with tempfile.TemporaryDirectory(prefix="bk service café 's owner’s-") as temporary:
         root = Path(temporary)
-        env = dict(os.environ)
+        # Setup starts a trial; the harness, not the workflow, guarantees staging.
+        env = staging_environment(os.environ)
         env.update(BEANKEEPER_SERVICE_DATA_DIR=str(root / "data"),
                    BEANKEEPER_DESKTOP_STATE_DIR=str(root / "state"),
                    BEANKEEPER_SERVICE_LOG_DIR=str(root / "logs"),
@@ -431,7 +450,7 @@ def main():
             reserve = int.from_bytes(image[optional + 72:optional + 80], "little")
             assert reserve >= 8 * 1024 * 1024, f"Windows main stack reserve is only {reserve} bytes"
         if args.extension is not None:
-            exercise_extension(binary, root, env, args.extension)
+            exercise_extension(binary, root, env, args.extension, args.licensing)
             return
         occupied = socket.socket()
         occupied.bind(("127.0.0.1", 8750))

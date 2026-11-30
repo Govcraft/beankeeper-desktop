@@ -4,7 +4,6 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -419,24 +418,8 @@ impl LicenseService {
     }
 
     fn configured() -> Result<Self, ProductError> {
-        let configured_url = std::env::var("BEANKEEPER_LICENSE_SERVICE_URL")
-            .ok()
-            .filter(|url| !url.is_empty())
-            .or_else(|| {
-                super::embedded_license_trust()
-                    .service_url
-                    .map(str::to_owned)
-            })
-            .ok_or(ProductError::ServiceUrlMissing)?;
-        let origin: LicenseServiceUrl = configured_url.parse()?;
-        let mut builder = reqwest::blocking::Client::builder()
-            .https_only(origin.requires_https())
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15));
-        if origin.bypasses_proxy() {
-            builder = builder.no_proxy();
-        }
-        let http = builder.build().map_err(|_| ProductError::Redemption)?;
+        let origin = LicenseServiceUrl::from_process()?;
+        let http = origin.client().map_err(|_| ProductError::Redemption)?;
         Ok(Self { origin, http })
     }
 
@@ -536,7 +519,7 @@ impl MachineToken {
 #[cfg(test)]
 mod trial_tests {
     use super::*;
-    use std::{net::TcpListener, thread};
+    use std::{net::TcpListener, thread, time::Duration};
 
     #[test]
     fn machine_identity_is_private_persistent_and_validated()

@@ -202,6 +202,8 @@ pub fn clean_command() -> Command {
         "BEANKEEPER_PASSPHRASE_CMD",
         "BEANKEEPER_COMPANY",
         "BEANKEEPER_DB",
+        // A developer shell must never point test setup at a real issuer.
+        "BEANKEEPER_LICENSE_ENVIRONMENT",
     ] {
         command.env_remove(name);
     }
