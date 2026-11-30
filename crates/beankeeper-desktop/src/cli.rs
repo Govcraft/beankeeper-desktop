@@ -187,6 +187,26 @@ mod tests {
             let options = crate::setup::SetupOptions::from_arg_matches(setup)?;
             assert_eq!(options.force, force);
             assert_eq!(options.non_interactive, force);
+            assert_eq!(options.source, None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_setup_accepts_an_install_source() -> Result<(), clap::Error> {
+        use crate::product::Channel;
+
+        for (value, expected) in [
+            ("hacker-news", Channel::HackerNews),
+            (" Claude_Directory ", Channel::ClaudeDirectory),
+            ("somewhere else", Channel::Other),
+        ] {
+            let matches = command().try_get_matches_from(["bk", "setup", "--source", value])?;
+            let setup = matches
+                .subcommand_matches("setup")
+                .unwrap_or_else(|| unreachable!());
+            let options = crate::setup::SetupOptions::from_arg_matches(setup)?;
+            assert_eq!(options.source, Some(expected));
         }
         Ok(())
     }

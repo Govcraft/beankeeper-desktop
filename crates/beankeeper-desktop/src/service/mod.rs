@@ -940,6 +940,9 @@ fn execute(
         return install_plan(&paths, ledger.as_ref(), options).map(ServiceReply::Plan);
     }
     paths.prepare()?;
+    if let ServiceOperation::Install(options) = operation {
+        crate::product::install_source::record_at_setup(&paths.state, options.source);
+    }
     let _lock = lock(&paths.state.join("service-operation.lock"))?;
     let previous = Config::load(&paths)?;
     match operation {

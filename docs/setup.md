@@ -72,6 +72,7 @@ operation to look up a known import batch.
 | `--bind ADDRESS` | Canonical loopback address with a nonzero port; default `127.0.0.1:8750`. |
 | `--no-start` | Skip server startup. |
 | `--no-open` | Skip browser launch. Use with `--no-start` in CI. |
+| `--source CHANNEL` | Record where the owner found Beankeeper, such as `x`, `hacker_news` or `friend`, for trial attribution. Unknown values become `other`; the first recorded source is kept. `bk service install` and the `setup` and `service_install` tools accept the same value. |
 
 The bookkeeper reports what it posted and gives the owner the company and
 transaction ID for [audited undo](service.md#choose-a-write-mode). Resuming

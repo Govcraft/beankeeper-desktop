@@ -3228,6 +3228,7 @@ fn setup_trial_test_books(
     mut command: std::process::Command,
     root: &std::path::Path,
     name: &str,
+    source: &str,
 ) -> Result<std::process::Output, std::io::Error> {
     #[cfg(unix)]
     {
@@ -3250,6 +3251,7 @@ fn setup_trial_test_books(
         .arg(root.join(format!("{name}-home")))
         .arg("--secret-store-file")
         .arg(root.join(format!("{name}-secret")))
+        .args(["--source", source])
         .output()
 }
 
@@ -3261,7 +3263,7 @@ fn assert_trial_notices_stay_with_books(
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     // Setup of a second set of books must not contaminate the first books' status.
     let other_books = root.join("other.db");
-    let setup = setup_trial_test_books(command(), root, "other")?;
+    let setup = setup_trial_test_books(command(), root, "other", "reddit")?;
     assert!(
         setup.status.success(),
         "{}",
@@ -3355,7 +3357,7 @@ fn trial_cli_and_mcp_share_activation_and_private_machine_identity() -> TestResu
             );
         command
     };
-    let started = setup_trial_test_books(command(), root.path(), "beankeeper")?;
+    let started = setup_trial_test_books(command(), root.path(), "beankeeper", "Hacker-News")?;
     assert!(
         started.status.success(),
         "{}",
@@ -3371,7 +3373,10 @@ fn trial_cli_and_mcp_share_activation_and_private_machine_identity() -> TestResu
     let machine = first["machine_token"]
         .as_str()
         .ok_or("missing machine token")?;
-    assert_eq!(first.as_object().ok_or("request object")?.len(), 1);
+    assert_eq!(
+        first,
+        json!({"machine_token": machine, "source": "hacker_news"})
+    );
     assert_eq!(
         fs::read_to_string(root.path().join("state/machine-token"))?,
         machine
@@ -3401,6 +3406,7 @@ fn trial_cli_and_mcp_share_activation_and_private_machine_identity() -> TestResu
     let reactivated = pipe.tool("license_start_trial", &json!({}))?;
     assert_eq!(reactivated["structuredContent"], report);
     let second = received.recv_timeout(Duration::from_secs(5))?;
+    // The later setup with another source kept the first recorded channel.
     assert_eq!(first, second);
     assert!(!reactivated.to_string().contains(&token));
     assert_trial_return_expiry_and_upgrade(

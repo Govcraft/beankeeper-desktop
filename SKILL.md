@@ -72,11 +72,14 @@ see details after answering in chat.
 
 Choose the setup path for your client. For paths that use shell commands,
 run them from an authorized shell in the owner's logged-in OS session.
+If the owner's message has a line like `Install source: x`, pass that value
+to setup: the `source` argument of the `setup` tool, or `--source x` on
+`bk service install` or `bk setup`.
 
 - **Claude Desktop chat.**
   Use the installed Beankeeper extension in this chat.
   Call `setup_status` when the owner asks to set up real books. Use `demo_start` for demo books when listed.
-  If it returns `not_started`, call `setup` with no arguments. Poll
+  If it returns `not_started`, call `setup`. Poll
   `setup_status` while it reports `running`. If it reports `failed`, call
   `doctor` and explain the problem in plain words. When it reports `ready`,
   continue in the same chat using the tools already listed. If a tool returns

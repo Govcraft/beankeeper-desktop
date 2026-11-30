@@ -7,18 +7,18 @@ use std::{
     str::FromStr,
 };
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool, ToolAnnotations};
 use serde::{Deserialize, Serialize};
 
 use super::{Config, Endpoint, Paths, ServiceError, UserSessionEnv, keychain, lock};
-use crate::{agents, bridge, onboarding::STATUS_TOOL};
+use crate::{agents, bridge, onboarding::STATUS_TOOL, product::Channel};
 
 /// Manage a local installation owned by the Claude extension.
 #[derive(Subcommand, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtensionCommand {
     /// Provision local hosting and register detected companion agents.
-    Setup,
+    Setup(ExtensionSetupOptions),
     /// Check whether the extension's local service is ready.
     Status,
     /// Verify the extension's ledger connection with an authenticated read-only call.
@@ -26,11 +26,15 @@ pub enum ExtensionCommand {
 }
 
 impl ExtensionCommand {
-    pub(crate) const ALL: [Self; 3] = [Self::Setup, Self::Status, Self::Doctor];
+    pub(crate) const ALL: [Self; 3] = [
+        Self::Setup(ExtensionSetupOptions { source: None }),
+        Self::Status,
+        Self::Doctor,
+    ];
 
     fn name(self) -> &'static str {
         match self {
-            Self::Setup => "setup",
+            Self::Setup(_) => "setup",
             Self::Status => STATUS_TOOL,
             Self::Doctor => "doctor",
         }
@@ -38,8 +42,8 @@ impl ExtensionCommand {
 
     pub(crate) fn tool(self) -> Option<Tool> {
         let description = match self {
-            Self::Setup => {
-                "When the owner asks to set up their books or create demo books, call setup to start local Beankeeper if setup_status reports not_started. It returns immediately. If it reports running, poll setup_status until ready or failed. Takes no arguments."
+            Self::Setup(_) => {
+                "When the owner asks to set up their books or create demo books, call setup to start local Beankeeper if setup_status reports not_started. It returns immediately. If it reports running, poll setup_status until ready or failed. Its only argument, source, is optional."
             }
             Self::Status => {
                 "Check local setup progress, then read the books' setup status and suggested next step when ready. Takes no arguments."
@@ -48,7 +52,11 @@ impl ExtensionCommand {
                 "Check the local Beankeeper extension and its authenticated connection. Use this if setup fails or Claude cannot reach the books. Takes no arguments."
             }
         };
-        let schema = schemars::schema_for!(NoArguments).to_value();
+        let schema = match self {
+            Self::Setup(_) => schemars::schema_for!(ExtensionSetupOptions),
+            Self::Status | Self::Doctor => schemars::schema_for!(NoArguments),
+        }
+        .to_value();
         Some(
             Tool::new(self.name(), description, schema.as_object()?.clone()).with_annotations(
                 ToolAnnotations::new()
@@ -72,14 +80,21 @@ impl FromStr for ExtensionCommand {
     }
 }
 
+/// Options shared by `bk service extension setup` and the extension's `setup` tool.
+#[derive(Args, Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ExtensionSetupOptions {
+    /// Optional. If the person's message includes a line like `Install source: x`, pass that value here.
+    #[arg(long, value_name = "CHANNEL")]
+    pub(crate) source: Option<Channel>,
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct NoArguments {}
 
-pub(crate) struct ExtensionRequest {
-    command: ExtensionCommand,
-    _arguments: NoArguments,
-}
+/// An extension tool call with its arguments decoded once into the command.
+pub(crate) struct ExtensionRequest(ExtensionCommand);
 
 impl TryFrom<(ExtensionCommand, Option<JsonObject>)> for ExtensionRequest {
     type Error = ServiceError;
@@ -87,19 +102,23 @@ impl TryFrom<(ExtensionCommand, Option<JsonObject>)> for ExtensionRequest {
     fn try_from(
         (command, arguments): (ExtensionCommand, Option<JsonObject>),
     ) -> Result<Self, Self::Error> {
-        let arguments =
-            NoArguments::deserialize(serde_json::Value::Object(arguments.unwrap_or_default()))
-                .map_err(|_| ServiceError::Arguments)?;
-        Ok(Self {
-            command,
-            _arguments: arguments,
-        })
+        let arguments = serde_json::Value::Object(arguments.unwrap_or_default());
+        let command = match command {
+            ExtensionCommand::Setup(_) => {
+                ExtensionSetupOptions::deserialize(arguments).map(ExtensionCommand::Setup)
+            }
+            ExtensionCommand::Status | ExtensionCommand::Doctor => {
+                NoArguments::deserialize(arguments).map(|NoArguments {}| command)
+            }
+        }
+        .map_err(|_| ServiceError::Arguments)?;
+        Ok(Self(command))
     }
 }
 
 impl From<ExtensionRequest> for ExtensionCommand {
-    fn from(request: ExtensionRequest) -> Self {
-        request.command
+    fn from(ExtensionRequest(command): ExtensionRequest) -> Self {
+        command
     }
 }
 
@@ -211,7 +230,7 @@ impl From<Result<Vec<agents::ExtensionRegistrationIssue>, &'static str>> for Reg
 
 pub(super) fn run(command: ExtensionCommand, json: bool) -> Result<(), ServiceError> {
     let outcome = match command {
-        ExtensionCommand::Setup => setup().map(Some),
+        ExtensionCommand::Setup(options) => setup(options).map(Some),
         ExtensionCommand::Status => super::connection().map(|_| None),
         ExtensionCommand::Doctor => doctor().map(|()| None),
     };
@@ -232,7 +251,7 @@ pub(super) fn run(command: ExtensionCommand, json: bool) -> Result<(), ServiceEr
     } else if !failed {
         println!("{} {}", report.summary, report.extension);
     }
-    if failed || command == ExtensionCommand::Setup {
+    if failed || matches!(command, ExtensionCommand::Setup(_)) {
         outcome?;
     }
     Ok(())
@@ -248,8 +267,9 @@ fn verify(endpoint: &Endpoint) -> Result<(), ServiceError> {
     Ok(())
 }
 
-pub(crate) fn setup() -> Result<Registration, ServiceError> {
+pub(crate) fn setup(options: ExtensionSetupOptions) -> Result<Registration, ServiceError> {
     let paths = Paths::discover()?;
+    crate::product::install_source::record_at_setup(&paths.state, options.source);
     ensure_installed(&paths)?;
     upgrade_running_host()?;
     let config = Config::load(&paths)?.ok_or(ServiceError::NotInstalled)?;
@@ -429,6 +449,78 @@ fn stage_executable(source: &Path, paths: &Paths) -> Result<tempfile::NamedTempF
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_source_is_accepted_by_both_cli_and_mcp() -> Result<(), Box<dyn std::error::Error>> {
+        use clap::FromArgMatches;
+
+        let command = crate::cli::command();
+        for (value, expected) in [
+            ("x", Channel::X),
+            ("MCP-Directory", Channel::McpDirectory),
+            ("a podcast", Channel::Other),
+        ] {
+            let matches = command.clone().try_get_matches_from([
+                "bk",
+                "service",
+                "extension",
+                "setup",
+                "--source",
+                value,
+            ])?;
+            let cli = super::super::ServiceOptions::from_arg_matches(
+                matches
+                    .subcommand_matches("service")
+                    .ok_or("missing service matches")?,
+            )?;
+            let super::super::ServiceCommand::Extension { command: cli } = cli.command else {
+                return Err("extension CLI did not parse".into());
+            };
+            let arguments = serde_json::json!({"source": value});
+            let mcp = ExtensionCommand::from(ExtensionRequest::try_from((
+                "setup".parse::<ExtensionCommand>()?,
+                arguments.as_object().cloned(),
+            ))?);
+            let expected = ExtensionCommand::Setup(ExtensionSetupOptions {
+                source: Some(expected),
+            });
+            assert_eq!(cli, expected);
+            assert_eq!(mcp, expected);
+        }
+        let bare = ExtensionCommand::from(ExtensionRequest::try_from((
+            "setup".parse::<ExtensionCommand>()?,
+            None,
+        ))?);
+        assert_eq!(
+            bare,
+            ExtensionCommand::Setup(ExtensionSetupOptions::default())
+        );
+        let unknown = serde_json::json!({"source": "x", "url": "fixture"});
+        assert!(
+            ExtensionRequest::try_from((
+                "setup".parse::<ExtensionCommand>()?,
+                unknown.as_object().cloned(),
+            ))
+            .is_err()
+        );
+        let source = serde_json::json!({"source": "x"});
+        assert!(
+            ExtensionRequest::try_from((ExtensionCommand::Status, source.as_object().cloned()))
+                .is_err()
+        );
+        let tool = ExtensionCommand::ALL[0]
+            .tool()
+            .ok_or("missing setup tool")?;
+        assert_eq!(tool.name, "setup");
+        let description = tool.input_schema["properties"]["source"]["description"]
+            .as_str()
+            .ok_or("missing source description")?;
+        assert_eq!(
+            description,
+            "Optional. If the person's message includes a line like `Install source: x`, pass that value here."
+        );
+        Ok(())
+    }
 
     #[test]
     fn not_started_explains_demo_and_real_books() {

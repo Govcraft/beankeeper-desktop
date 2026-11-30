@@ -19,7 +19,10 @@ use crate::{
     setup::keychain::{restrict_directory, restrict_file},
 };
 
-use super::ProductError;
+use super::{
+    ProductError,
+    install_source::{self, Channel},
+};
 
 pub(in crate::product) mod service_url;
 use service_url::LicenseServiceUrl;
@@ -364,11 +367,15 @@ enum IssuerErrorCode {
 #[derive(Serialize)]
 struct TrialRequest<'a> {
     machine_token: &'a str,
+    /// Omitted when absent: issuers that predate attribution reject unknown fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<Channel>,
 }
-impl<'a> From<&'a MachineToken> for TrialRequest<'a> {
-    fn from(token: &'a MachineToken) -> Self {
+impl<'a> From<(&'a MachineToken, Option<Channel>)> for TrialRequest<'a> {
+    fn from((token, source): (&'a MachineToken, Option<Channel>)) -> Self {
         Self {
             machine_token: token.as_ref(),
+            source,
         }
     }
 }
@@ -381,10 +388,12 @@ struct LicenseService {
 impl LicenseService {
     fn trial(&self, state: &Path) -> Result<LicenseInput, ProductError> {
         let token = MachineToken::load_or_create(state)?;
+        // Attribution never blocks a trial; an unreadable record is left out.
+        let source = install_source::load(state).ok().flatten();
         let response = self
             .http
             .post(self.origin.endpoint("/api/v1/licenses/trial"))
-            .json(&TrialRequest::from(&token))
+            .json(&TrialRequest::from((&token, source)))
             .send()
             .map_err(|_| ProductError::TrialUnavailable)?;
         match response.status().as_u16() {
@@ -646,7 +655,30 @@ mod trial_tests {
                     .is_some_and(|value| value.eq(token.as_ref()))
             );
             assert_eq!(sent.as_object().ok_or("object")?.len(), 1);
+            assert!(sent.get("source").is_none());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn trial_request_carries_the_recorded_install_source() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let state = tempfile::tempdir()?;
+        let token = MachineToken::load_or_create(state.path())?;
+        install_source::record(state.path(), Channel::from("hacker-news"))?;
+        install_source::record(state.path(), Channel::Reddit)?;
+        let (service, server) = mock(200, "signed-test-response", "")?;
+        assert_eq!(
+            service.trial(state.path())?.as_ref(),
+            b"signed-test-response"
+        );
+        let request = server.join().map_err(|_| "mock panic")?;
+        let (_, body) = request.split_once("\r\n\r\n").ok_or("body")?;
+        let sent: serde_json::Value = serde_json::from_str(body)?;
+        assert_eq!(
+            sent,
+            serde_json::json!({"machine_token": token.as_ref(), "source": "hacker_news"})
+        );
         Ok(())
     }
 }

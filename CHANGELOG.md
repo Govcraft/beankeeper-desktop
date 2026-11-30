@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Record where an installation came from with `bk setup --source`, `bk service install --source`, or the `source` argument of the `setup` and `service_install` tools, and send that channel with the trial request.
 - Keep CI and test runs off the production license service: they use staging, and Desktop refuses production trials on GitHub Actions unless production is selected explicitly.
 
 ## [1.2.0] - 2026-11-28
