@@ -21,6 +21,7 @@ use std::{
 };
 
 mod activation;
+pub(crate) mod install_source;
 mod license_service;
 pub(crate) mod mcp;
 pub(crate) mod removal;
@@ -32,6 +33,7 @@ pub(crate) mod returns;
 
 pub use activation::Storefront;
 use activation::{ActivationInputs, ActivationSource};
+pub use install_source::Channel;
 pub use license_service::{LicenseEnvironment, ProductionRefusal};
 use report::{LicenseInventory, LicenseReport, TrialNotice, TrialNoticeStore};
 

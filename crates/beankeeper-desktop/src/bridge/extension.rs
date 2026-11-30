@@ -130,7 +130,7 @@ enum Worker {
 impl Worker {
     fn start(
         &mut self,
-        operation: fn() -> Result<Option<Registration>, ServiceError>,
+        operation: impl FnOnce() -> Result<Option<Registration>, ServiceError> + Send + 'static,
     ) -> Progress<'_> {
         if !matches!(self, Self::Running(_) | Self::Finished(Ok(_))) {
             *self = match thread::Builder::new()
@@ -261,7 +261,7 @@ impl Session {
             })
             .flatten();
         let finished = self.worker.refresh();
-        if let Some(command @ ExtensionCommand::Setup) = command {
+        if let Some(command @ ExtensionCommand::Setup(_)) = command {
             return self.call(command, None, message, id, output);
         }
         let was_attached = self.transport.is_some();
@@ -392,12 +392,13 @@ impl Session {
             .map_err(|_| ServiceError::Arguments)
             .and_then(|params| ExtensionRequest::try_from((command, params.arguments)));
         let result = match request.map(ExtensionCommand::from) {
-            Ok(ExtensionCommand::Setup) => {
-                self.worker.start(|| extension::setup().map(Some)).result()
-            }
+            Ok(ExtensionCommand::Setup(options)) => self
+                .worker
+                .start(move || extension::setup(options).map(Some))
+                .result(),
             Ok(ExtensionCommand::Status) => self.progress(unavailable).result(),
             Ok(ExtensionCommand::Doctor) => self.doctor(unavailable).result(),
-            Err(error) => Ok(failure(error.code(), "This tool takes no arguments.")),
+            Err(error) => Ok(failure(error.code(), argument_guidance(command))),
         }
         .map_err(|_| BridgeError::Protocol)?;
         response(output, id, result)
@@ -493,6 +494,13 @@ fn server_config() -> Result<ServerConfig, ErrorData> {
         skill.claude_setup(),
         AgentAccess::mcp_instructions()?
     )))
+}
+
+fn argument_guidance(command: ExtensionCommand) -> &'static str {
+    match command {
+        ExtensionCommand::Setup(_) => "This tool takes only the optional source argument.",
+        ExtensionCommand::Status | ExtensionCommand::Doctor => "This tool takes no arguments.",
+    }
 }
 
 fn readiness(unavailable: Option<&BridgeError>) -> Progress<'static> {

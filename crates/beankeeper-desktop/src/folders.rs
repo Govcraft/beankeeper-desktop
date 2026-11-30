@@ -121,7 +121,7 @@ impl From<(crate::service::InstallOptions, Option<&Path>)> for ResumeCommand {
             )
         });
         Self(Resume::Cli(format!(
-            "bk{books} service install{}{} --json",
+            "bk{books} service install{}{}{} --json",
             if options.file_store {
                 " --file-store"
             } else {
@@ -131,7 +131,10 @@ impl From<(crate::service::InstallOptions, Option<&Path>)> for ResumeCommand {
                 " --no-agents"
             } else {
                 ""
-            }
+            },
+            options
+                .source
+                .map_or_else(String::new, |source| format!(" --source {source}"))
         )))
     }
 }
@@ -308,6 +311,7 @@ mod tests {
             file_store: true,
             no_agents: true,
             plan: true,
+            source: None,
         };
         assert_eq!(
             ResumeCommand::from(options).to_string(),
@@ -316,6 +320,14 @@ mod tests {
         assert_eq!(
             ResumeCommand::from((options, Some(Path::new("/books/owner's.db")))).to_string(),
             "bk --db '/books/owner'\"'\"'s.db' service install --file-store --no-agents --json"
+        );
+        let attributed = crate::service::InstallOptions {
+            source: Some(crate::product::Channel::HackerNews),
+            ..crate::service::InstallOptions::default()
+        };
+        assert_eq!(
+            ResumeCommand::from(attributed).to_string(),
+            "bk service install --source hacker_news --json"
         );
         assert_eq!(
             ResumeCommand::from(None::<crate::agents::Agent>).to_string(),
@@ -332,8 +344,16 @@ mod tests {
             file_store: true,
             no_agents: true,
             plan: true,
+            source: None,
         };
         let resume = serde_json::to_value(ResumeCommand::from(McpResume(install)))?;
+        assert!(resume["arguments"].get("source").is_none());
+        let attributed = crate::service::InstallOptions {
+            source: Some(crate::product::Channel::X),
+            ..install
+        };
+        let attributed = serde_json::to_value(ResumeCommand::from(McpResume(attributed)))?;
+        assert_eq!(attributed["arguments"]["source"], "x");
         assert_eq!(resume["tool"], "service_install");
         assert_eq!(resume["arguments"]["file_store"], true);
         assert_eq!(resume["arguments"]["no_agents"], true);

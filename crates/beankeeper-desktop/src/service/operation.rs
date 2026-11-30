@@ -26,6 +26,10 @@ pub struct InstallOptions {
     /// List folder grants without changing any files or starting hosting.
     #[arg(long)]
     pub(crate) plan: bool,
+    /// Optional. If the person's message includes a line like `Install source: x`, pass that value here.
+    #[arg(long, value_name = "CHANNEL")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source: Option<crate::product::Channel>,
 }
 
 impl InstallOptions {
@@ -274,6 +278,58 @@ mod tests {
         assert!(
             operations.is_empty(),
             "Operations without CLI paths: {operations:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn install_source_is_accepted_by_both_cli_and_mcp() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::product::Channel;
+
+        let command = crate::cli::command();
+        for (value, expected) in [
+            ("hacker-news", Channel::HackerNews),
+            ("Reddit", Channel::Reddit),
+            ("newsletter", Channel::Other),
+        ] {
+            let matches = command
+                .clone()
+                .try_get_matches_from(["bk", "service", "install", "--source", value])?;
+            let cli = super::super::ServiceOptions::from_arg_matches(
+                matches
+                    .subcommand_matches("service")
+                    .ok_or("missing service matches")?,
+            )?;
+            let ServiceOperation::Install(cli) = ServiceOperation::try_from(cli.command)? else {
+                return Err("install CLI did not parse to install".into());
+            };
+            let mcp = ServiceOperation::try_from(
+                CallToolRequestParams::new("service_install").with_arguments(
+                    serde_json::json!({"source": value})
+                        .as_object()
+                        .ok_or("arguments")?
+                        .clone(),
+                ),
+            )?;
+            let ServiceOperation::Install(mcp) = mcp else {
+                return Err("service_install did not parse to install".into());
+            };
+            assert_eq!(cli.source, Some(expected));
+            assert_eq!(mcp.source, Some(expected));
+        }
+        let ServiceOperation::Install(absent) =
+            ServiceOperation::try_from(CallToolRequestParams::new("service_install"))?
+        else {
+            return Err("service_install did not parse to install".into());
+        };
+        assert_eq!(absent.source, None);
+        let tool = ServiceOperation::Install(InstallOptions::default())
+            .tool()
+            .ok_or("missing tool")?;
+        let source = &tool.input_schema["properties"]["source"];
+        assert_eq!(
+            source["description"],
+            "Optional. If the person's message includes a line like `Install source: x`, pass that value here."
         );
         Ok(())
     }

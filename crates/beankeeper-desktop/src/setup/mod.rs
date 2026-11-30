@@ -35,6 +35,7 @@ use serde::de::IgnoredAny;
 
 use crate::{
     private_file::{BEARER_FILE_LIMIT, PrivateFile},
+    product::Channel,
     service::{self, ServiceError},
 };
 use keychain::{FileSecretStore, OsKeychain, SecretStore};
@@ -77,6 +78,9 @@ pub struct SetupOptions {
     /// Explicit file-backed secret store for headless/test use; bypasses OS keychain.
     #[arg(long)]
     pub secret_store_file: Option<PathBuf>,
+    /// Optional. If the person's message includes a line like `Install source: x`, pass that value here.
+    #[arg(long, value_name = "CHANNEL")]
+    pub source: Option<Channel>,
     /// Desktop launch options.
     #[command(flatten)]
     pub launch: SetupLaunchOptions,
@@ -251,6 +255,10 @@ impl From<crate::DesktopError> for SetupError {
 /// # Errors
 /// Fails closed on existing ledgers, conflicting client configs and secret storage errors.
 pub fn run(cli: &mut Cli, options: &SetupOptions) -> Result<(), SetupError> {
+    // Without a state directory the trial step below reports the problem.
+    if let Ok(state) = crate::product::state_dir() {
+        crate::product::install_source::record_at_setup(&state, options.source);
+    }
     match options.books_kind.unwrap_or_default() {
         BooksKind::Owner => (),
         BooksKind::Demo => {
@@ -378,6 +386,7 @@ impl SetupOptions {
             recovery_kit: None,
             config_home: Some(home.into()),
             secret_store_file: None,
+            source: None,
             launch: SetupLaunchOptions {
                 no_start: true,
                 no_open: true,
