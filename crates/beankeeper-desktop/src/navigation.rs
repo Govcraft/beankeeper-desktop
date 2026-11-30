@@ -70,6 +70,8 @@ impl<'de> Deserialize<'de> for TabId {
 struct Show {
     #[serde(flatten)]
     address: ViewAddress,
+    /// Browser tab to navigate, as listed by `ui_status`. Omit when one paired tab is connected;
+    /// required when several are.
     tab_id: Option<TabId>,
 }
 
@@ -82,13 +84,19 @@ impl Show {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Highlight {
+    /// DOM ID to highlight, 1 to 256 bytes, from the `targets` that `ui_status` lists for the
+    /// tab. A target the page does not have is ignored.
     target: String,
+    /// Browser tab to highlight in, as listed by `ui_status`. Omit when one paired tab is
+    /// connected; required when several are.
     tab_id: Option<TabId>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Status {
+    /// Browser tab to report, as listed by an earlier `ui_status`. Omit to report every
+    /// connected tab.
     tab_id: Option<TabId>,
 }
 

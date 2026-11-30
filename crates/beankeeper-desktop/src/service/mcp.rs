@@ -17,6 +17,18 @@ use serde_json::json;
 use super::{ServiceError, ServiceOperation, ServiceReply, execute};
 use crate::{agents::extension, product::mcp::LicenseTool, setup::AgentAccess};
 
+/// Every tool the lifecycle connection lists.
+fn tools() -> Vec<rmcp::model::Tool> {
+    ServiceOperation::all()
+        .into_iter()
+        .filter_map(ServiceOperation::tool)
+        .chain(extension::mcp_tool())
+        .chain(std::iter::once(crate::agents::connect_tool()))
+        .chain(crate::diagnostics::tools())
+        .chain(LicenseTool::tools())
+        .collect()
+}
+
 struct Lifecycle {
     instructions: &'static str,
 }
@@ -37,16 +49,7 @@ impl ServerHandler for Lifecycle {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl std::future::Future<Output = Result<ListToolsResult, ErrorData>> + Send + '_ {
-        std::future::ready(Ok(ListToolsResult::with_all_items(
-            ServiceOperation::all()
-                .into_iter()
-                .filter_map(ServiceOperation::tool)
-                .chain(extension::mcp_tool())
-                .chain(std::iter::once(crate::agents::connect_tool()))
-                .chain(crate::diagnostics::tools())
-                .chain(LicenseTool::tools())
-                .collect(),
-        )))
+        std::future::ready(Ok(ListToolsResult::with_all_items(tools())))
     }
     async fn call_tool(
         &self,
@@ -181,4 +184,13 @@ pub(super) fn serve() -> Result<(), ServiceError> {
             .map_err(|_| ServiceError::Configuration("service MCP transport failed"))?;
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_lifecycle_tool_input_is_described() {
+        let missing = crate::tool_inputs::undescribed(super::tools());
+        assert!(missing.is_empty(), "{missing:#?}");
+    }
 }

@@ -667,6 +667,28 @@ mod tests {
         Ok(())
     }
 
+    /// Core checks its own ledger tools; these are the tools Desktop adds or
+    /// reshapes on the extension and ledger connections.
+    #[test]
+    fn every_desktop_tool_input_is_described() {
+        let mut ledger = beankeeper_cli::mcp::LedgerAccess::ReadWrite.tools();
+        crate::imports::amend_tool_definitions(&mut ledger);
+        let imports = ledger
+            .into_iter()
+            .filter(|tool| tool.name == crate::imports::TOOL);
+        let missing = crate::tool_inputs::undescribed(
+            tools(true)
+                .into_iter()
+                .chain(
+                    crate::onboarding::DesktopTools::definitions(true)
+                        .into_iter()
+                        .map(|host| host.tool),
+                )
+                .chain(imports),
+        );
+        assert!(missing.is_empty(), "{missing:#?}");
+    }
+
     #[test]
     fn unmapped_upstream_tool_is_rejected_instead_of_hidden() {
         let mut tools = beankeeper_cli::mcp::LedgerAccess::ReadWrite.tools();

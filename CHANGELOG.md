@@ -2,8 +2,15 @@
 
 ## [Unreleased]
 
+- Pin the ledger library and CLI to the beankeeper-cli-v0.45.0 release tag.
+
+## [1.3.0] - 2026-11-30
+
+- Describe every input of every agent tool, including where each ID, revision or token comes from and its default, and say when to use each tool instead of its neighbors and how to correct what it records.
 - Record where an installation came from with `bk setup --source`, `bk service install --source`, or the `source` argument of the `setup` and `service_install` tools, and send that channel with the trial request.
 - Keep CI and test runs off the production license service: they use staging, and Desktop refuses production trials on GitHub Actions unless production is selected explicitly.
+- Adopt Beankeeper Core 0.45.0. The ledger schema stays at 58.
+- Refresh the issuer-signed revocation snapshot.
 
 ## [1.2.0] - 2026-11-28
 
