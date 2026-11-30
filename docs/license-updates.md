@@ -58,6 +58,14 @@ Production signing keys are not available in this repository. Provision issuer
   public trust map. No signing key belongs in a build.
 - For online redemption, set `BEANKEEPER_LICENSE_SERVICE_URL` at build time or
   at runtime. The runtime value takes precedence. HTTP is allowed only on loopback.
+- Set `BEANKEEPER_LICENSE_ENVIRONMENT` to `production` or `staging` to choose the
+  issuer deployment at runtime. `staging` defaults to
+  `https://license-staging.beankeeper.govcraft.ai` and refuses the production
+  service, even through `BEANKEEPER_LICENSE_SERVICE_URL`. When GitHub Actions
+  runs Desktop (`GITHUB_ACTIONS=true`) without an explicit environment, trials,
+  redemptions and returns refuse the production service with
+  `LICENSE_PRODUCTION_REFUSED` before any request. Owners on their own computers
+  never set `GITHUB_ACTIONS`, so the guard never affects them.
 
 For a custom installation, set `BEANKEEPER_LICENSE_KEYS_FILE` to a JSON file with
   the same map. This explicit local trust override replaces the embedded map.
