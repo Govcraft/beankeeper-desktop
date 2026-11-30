@@ -35,6 +35,8 @@ mod review;
 pub mod server;
 pub mod service;
 pub mod setup;
+#[cfg(test)]
+mod tool_inputs;
 mod ui;
 pub mod updates;
 mod views;

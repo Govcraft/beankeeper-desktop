@@ -540,7 +540,11 @@ pub(crate) fn connect_tool() -> rmcp::model::Tool {
                 .map(|value| value.get_name().to_owned())
         })
         .collect();
-    rmcp::model::Tool::new(CONNECT_TOOL, "Register Beankeeper in local agents. Use plan=true first in a sandbox to obtain directory grants, never file grants. Retry resume after granting parent on a write-denied error.", serde_json::json!({"type":"object","properties":{"all":{"type":"boolean"},"agent":{"type":"string","enum":agents},"plan":{"type":"boolean"}},"additionalProperties":false}).as_object().cloned().unwrap_or_default())
+    rmcp::model::Tool::new(CONNECT_TOOL, "Register Beankeeper in local agents. Use plan=true first in a sandbox to obtain directory grants, never file grants. Retry resume after granting parent on a write-denied error.", serde_json::json!({"type":"object","properties":{
+        "all":{"type":"boolean","description":"Set true to register in every detected local agent. Cannot be combined with `agent`. Omitting both also covers every detected agent."},
+        "agent":{"type":"string","enum":agents,"description":"The one local agent to register in. Use `chatgpt-codex` for local Codex in the ChatGPT app. Omit to cover every detected agent."},
+        "plan":{"type":"boolean","description":"Set true to list the folder grants the registration needs without changing any files. Defaults to false."}
+    },"additionalProperties":false}).as_object().cloned().unwrap_or_default())
 }
 pub(crate) fn connect_call(
     request: rmcp::model::CallToolRequestParams,

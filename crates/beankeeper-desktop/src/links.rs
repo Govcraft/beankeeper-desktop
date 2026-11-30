@@ -108,7 +108,12 @@ macro_rules! desktop_views {
         #[serde(tag = "view_id", deny_unknown_fields)]
         #[schemars(extend("type" = "object"))]
         pub(crate) enum ViewAddress {
-            $(#[serde(rename = $wire)] $variant { $(#[$attr])* state: $filters },)+
+            $(#[serde(rename = $wire)] $variant {
+                /// Filters and IDs for the chosen `view_id`. Each view accepts only its own fields;
+                /// omit a filter for the unfiltered view.
+                $(#[$attr])*
+                state: $filters
+            },)+
         }
 
         impl TryFrom<(View, &mut RawLinkFlags)> for ViewAddress {

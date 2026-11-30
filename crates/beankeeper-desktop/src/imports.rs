@@ -47,7 +47,7 @@ use tasks::{ImportTaskId, TASKS, Tasks};
 pub(crate) use upload::FILES;
 use upload::{UPLOAD_ROUTE, Uploads};
 
-const TOOL: &str = "ledger_setup_statement_import";
+pub(crate) const TOOL: &str = "ledger_setup_statement_import";
 pub(crate) const META_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 const MAX_RESPONSE: usize = 16 * 1024 * 1024;
 const RETENTION: Duration = Duration::from_mins(15);

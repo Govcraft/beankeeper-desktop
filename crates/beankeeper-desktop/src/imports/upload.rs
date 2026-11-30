@@ -21,15 +21,24 @@ pub(super) fn schema() -> Value {
         "type": "object",
         "x-mcp-file": {"accept": [".csv", ".ofx", ".qfx"], "maxSize": MAX_BYTES},
         "required": ["id", "mimeType", "size"],
+        "description": "Statement file uploaded through the client's file upload: CSV, OFX or QFX \
+            UTF-8 text of at most 1 MiB. Supply this or `content`, not both.",
         "properties": {
-            "id": {"type":"string", "minLength":1, "maxLength":StatementFileId::MAX_CHARS},
-            "name": {"type":"string"},
-            "mimeType": {"type":"string", "minLength":1},
-            "size": {"type":"integer", "minimum":1, "maximum":MAX_BYTES},
+            "id": {"type":"string", "minLength":1, "maxLength":StatementFileId::MAX_CHARS,
+                "description": "File ID the client received when it uploaded the statement."},
+            "name": {"type":"string",
+                "description": "Original file name, optional. It is never used as a path."},
+            "mimeType": {"type":"string", "minLength":1,
+                "description": "MIME type of the uploaded file, such as text/csv."},
+            "size": {"type":"integer", "minimum":1, "maximum":MAX_BYTES,
+                "description": "File size in bytes. It must equal the length of the uploaded file."},
             "digest": {
                 "type":"object",
+                "description": "Optional SHA-256 digest of the file. The import is refused when \
+                    the uploaded bytes do not match it.",
                 "required":["algorithm","value"],
-                "properties":{"algorithm":{"const":"sha-256"},"value":{"type":"string"}}
+                "properties":{"algorithm":{"const":"sha-256"},"value":{"type":"string",
+                    "description": "SHA-256 of the file bytes, base64url-encoded without padding."}}
             }
         }
     })
