@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pin the ledger library and CLI to the beankeeper-cli-v0.46.0 release tag.
+
 ## [1.3.1] - 2026-11-30
 
 - Stop agent tool descriptions from pointing to approval, funding and setup tools the agent's connection does not list, such as `txn_approve`, `document_approve` and `payroll_fund`.
