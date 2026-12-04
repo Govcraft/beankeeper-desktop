@@ -1,6 +1,6 @@
 {
   "format": "beankeeper-revocations-v1",
   "key_id": "prod-2026",
-  "payload": "eyJnZW5lcmF0ZWRfYXQiOiIyMDI2LTExLTMwVDIzOjUwOjQ5LjQ1Nzg0MzU2N1oiLCJyZXZva2VkX2xpY2Vuc2VfaWRzIjpbImxpY18wMW04Y3ZzczV5ZTlkYTU2NWhwc2RwM3l4cSJdfQ",
-  "signature": "L-mj7Vxj4oLnPCXeauxQq-hc6ynXIXHaD7Qdt0bKKpXS47L3rkI5jr2nDMFJs__4lTKeGEsGEvhElvYuW2y-Bw"
+  "payload": "eyJnZW5lcmF0ZWRfYXQiOiIyMDI2LTEyLTA0VDE5OjM2OjUyLjYyMDk2NTMyNVoiLCJyZXZva2VkX2xpY2Vuc2VfaWRzIjpbImxpY18wMW04Y3ZzczV5ZTlkYTU2NWhwc2RwM3l4cSJdfQ",
+  "signature": "uJXbTdFQwMydQGUw0kztCxkFiLGkKrwt36Z7-tYUAja3ZkSIUMzMO07vysju42JCr5tanTN12sFRHbDth270Aw"
 }
