@@ -2,7 +2,16 @@
 
 ## [Unreleased]
 
-- Pin the ledger library and CLI to the beankeeper-cli-v0.46.0 release tag.
+## [1.4.0] - 2026-12-04
+
+- Adopt Beankeeper Core 0.46.0. The ledger schema advances to 60.
+- Let your agent close a period and tell you in plain words what changed when you reopen and close it again, with a link to the matching register. `bk verify` now checks the balances saved at each close, and closes made before this release still verify.
+- Refuse a period close dated after today.
+- Refuse a posting retry that reuses a reference with a different journal, with the named error `REFERENCE_CONFLICT`, instead of reporting it as skipped.
+- Let your agent look up a transaction by its reference, post both sides of an intercompany transaction in one step, chart spending and refunds for a single expense account, and scope categorization rules to a source bank or card account and a description pattern.
+- Show unresolved suspense and uncategorized entries in financial summaries, and show which posting lines match a filtered transaction list.
+- Let your agent recategorize the live destination of an earlier correction, with its own receipt.
+- Refresh the issuer-signed revocation snapshot.
 
 ## [1.3.1] - 2026-11-30
 
