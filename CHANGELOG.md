@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pin the ledger library and CLI to the beankeeper-cli-v0.47.0 release tag.
+
 ## [1.4.0] - 2026-12-04
 
 - Adopt Beankeeper Core 0.46.0. The ledger schema advances to 60.
