@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+- Adopt Beankeeper Core 0.47.0. The ledger schema advances to 61.
+- Import CSV statements that include $0.00 rows, such as RSU deposits, staking rewards and wallet transfers, without stopping the rest of the file.
+- Settle an investment buy or sell against cash already imported from a brokerage statement, so that cash is not posted twice, and record RSU vests and staking rewards at fair market value without moving cash.
+- Reverse the latest investment trade for a security and account, restoring the lots it sold, and keep `bk verify` passing afterward.
+- Keep the statement description as the payee on CSV and OFX imports, so the 1099 report is no longer empty after a statement import, and prepare the contractor-tax worksheet, preview and export for tax year 2026 with the IRS $2,000 Form 1099-NEC threshold.
+- Refresh the issuer-signed revocation snapshot.
+
 ## [1.4.0] - 2026-12-04
 
 - Adopt Beankeeper Core 0.46.0. The ledger schema advances to 60.
