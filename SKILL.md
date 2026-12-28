@@ -814,11 +814,12 @@ Clear the entries that appear on the statement with `txn_clear`, then call
 starts the day after the previous one, so send `period_start` only when the
 printed first day is different.
 
-`reconcile_list` names the statements that still need checking. It also lists
-accounts that have never been matched to a statement in
-`accounts_without_statements`. Loans and money owed to vendors usually belong
-there. If a bank account or credit card is on that list, ask the owner for its
-statement.
+`reconcile_list` names the statements that still need checking, one per account
+and period. It asks about every asset and liability account with activity,
+including loans and money owed to vendors. Ask the owner which of those accounts
+get a statement before requesting one. `accounts_without_statements` names the
+accounts that the books show cannot get a statement, such as registered assets,
+inventory, payroll liabilities and VAT. They need nothing.
 
 ### Import historical journals
 
