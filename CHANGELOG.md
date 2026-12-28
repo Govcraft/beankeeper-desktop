@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Name each imported row that was skipped because a transaction with the same date, description and amount is already in the books, so a second identical purchase is no longer lost behind a count. After you confirm it, your agent imports it with `import_skipped`, and `bk import` accepts `--import-skipped KEY`. Overlapping files still never record a purchase twice.
+
 ## [1.5.0] - 2026-12-26
 
 - Adopt Beankeeper Core 0.47.0. The ledger schema advances to 61.

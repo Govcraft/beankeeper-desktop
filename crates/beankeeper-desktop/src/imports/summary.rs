@@ -11,6 +11,8 @@ use beankeeper_cli::db::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::skipped::SkippedRows;
+
 pub(super) struct Scope {
     company: CompanySlug,
     suspense: AccountCode,
@@ -48,6 +50,8 @@ struct Outcomes {
     #[serde(default)]
     proposals: Vec<Proposed>,
     preexisting: Vec<serde::de::IgnoredAny>,
+    #[serde(default)]
+    skipped_rows: SkippedRows,
 }
 
 #[derive(Serialize)]
@@ -61,6 +65,7 @@ struct Counts {
 impl Scope {
     pub(super) async fn summarize(self, db: Arc<Mutex<Db>>, data: &mut Value) -> Option<String> {
         let outcomes = Outcomes::deserialize(&*data).ok()?;
+        let skipped = outcomes.skipped_rows.message("import_skipped");
         let mut counts = Counts {
             recorded: outcomes.created.len(),
             pending: outcomes.proposals.len(),
@@ -97,7 +102,11 @@ impl Scope {
         .await
         .ok()
         .flatten();
-        let message = counts.message();
+        let mut message = counts.message();
+        if let Some(skipped) = skipped {
+            message.push('\n');
+            message.push_str(&skipped);
+        }
         data["counts"] = json!(counts);
         Some(message)
     }

@@ -7,6 +7,27 @@ recorded, which rows were duplicates, and how many new or pending rows use
 suspense. A direct import returns an audit receipt and a Desktop link for
 undoing the newly recorded entries as one operation.
 
+## Check skipped rows
+
+Two purchases can have the same date, description and amount. If the second one
+reaches you in a later file, and the file has no bank reference, it looks exactly
+like a repeat of the first. Beankeeper skips it, so that files that overlap never
+record a purchase twice, and lists it under `skipped_rows` with the transaction
+it matched. The agent then asks you about it.
+
+If it is a separate purchase, tell your agent to import it. The agent sends the
+statement again with a new reference and the row's `import_key` in
+`import_skipped`. That records the row once, and the receipt can be undone.
+With `bk import`, pass the key as `--import-skipped KEY` and a new `--reference`.
+
+Older versions counted such a row as a duplicate without naming it. To look for
+one, download a single file from your bank that covers the whole period and
+import it with the same bank and suspense accounts and a new reference. One file
+shows how many identical purchases there really were, so Beankeeper skips the
+ones it has and records only what is missing. Check that the bank writes
+descriptions the way it did in the first files, and undo the receipt if the import
+records rows you already have.
+
 ## Attach a file in a compatible client
 
 The local Desktop `/mcp` endpoint accepts attachments for the books it started with through the draft

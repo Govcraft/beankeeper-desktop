@@ -164,6 +164,11 @@ pub(super) struct ImportFields {
         skip_serializing_if = "Option::is_none"
     )]
     csv: Option<CsvMappingInput>,
+    /// Import a row that an earlier import listed as skipped, because it is a
+    /// separate purchase. Pass its key and a new --reference. Repeat for more rows.
+    #[arg(long, value_name = "KEY")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    import_skipped: Vec<String>,
     #[command(flatten)]
     #[serde(flatten)]
     matching: HoldMatchOptions,

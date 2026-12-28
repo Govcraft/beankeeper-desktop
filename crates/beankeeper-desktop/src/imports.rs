@@ -3,6 +3,7 @@
 pub mod command;
 mod protocol;
 mod request;
+mod skipped;
 mod tasks;
 mod upload;
 
@@ -646,7 +647,7 @@ impl Imports {
             // error, and never pass source-dependent messages to the client.
             *result = json!(tool_failure(
                 &code,
-                "Statement import failed. Check the format, accounts, and stable reference before retrying."
+                "Statement import failed. Check the format, accounts, skipped row keys, and stable reference before retrying."
             ));
         } else if let Some(data) = result.get_mut("structuredContent") {
             if let Some(message) = destination.summarize(Arc::clone(&self.db), data).await {
