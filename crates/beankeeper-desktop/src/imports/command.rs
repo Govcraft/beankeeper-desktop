@@ -36,6 +36,7 @@ use super::{
         ToolCall, VERSION,
     },
     request::{ImportFields, ReadyImport},
+    skipped::SkippedRows,
     tasks::{ImportTaskId, TASKS},
     upload::{MAX_BYTES, StatementText},
 };
@@ -320,6 +321,12 @@ pub fn run(options: &ImportOptions, cli: &Cli, target: LinkBooks<'_>) -> ExitCod
                         .map_or_else(|| "Unknown how many".into(), |count| count.to_string()),
                     data["receipt_id"]
                 );
+                if let Some(skipped) = SkippedRows::deserialize(&data["skipped_rows"])
+                    .ok()
+                    .and_then(|rows| rows.message("--import-skipped"))
+                {
+                    println!("{skipped}");
+                }
             }
             ExitCode::SUCCESS
         }
