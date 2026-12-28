@@ -1025,6 +1025,9 @@ the figures final only when it is true, and work through anything it lists in
   Pass `threshold` only when the owner wants a different one, and say which
   minimum you used. Card and payment-processor payments are left out, because
   the processor reports them.
+- Before you tell the owner the 1099 list is complete, read `left_out_totals` and
+  `left_out`. They give every payment the report does not count, with the reason.
+  Raise the ones with `no_payee`, and any vendor the owner expected to see.
 - For an asset the owner already had when these books began, register it with
   its real `acquired_on` and `in_service` dates and pass the opening journal's
   date as `opening_date`. Depreciation then follows the real dates.

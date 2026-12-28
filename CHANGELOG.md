@@ -4,6 +4,7 @@
 
 - Tell your agent how to prepare tax records, payroll and loan payments, and how to match a statement that closes on any day of the month.
 - Start the 1099 page at the IRS minimum for the year, $600 through 2025 and $2,000 from 2026, as `bk report 1099` does.
+- List the payments the 1099 page does not count, with the reason and total for each, so you can spot a missing vendor.
 
 ## [1.5.0] - 2026-12-26
 

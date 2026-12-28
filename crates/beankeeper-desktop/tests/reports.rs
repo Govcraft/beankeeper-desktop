@@ -249,6 +249,8 @@ fn rendered_scalars(value: &Value, html: &str) {
                         .replace("CA", "")
                         .replace("MX", "");
                     rendered_scalars(value, &decimals);
+                } else if key == "reason" && map.contains_key("payment_count") {
+                    rendered_scalars(&json!(left_out_label(value)), html);
                 } else if !map.contains_key(&format!("{key}_display")) {
                     rendered_scalars(value, html);
                 }
@@ -271,6 +273,16 @@ fn rendered_scalars(value: &Value, html: &str) {
             "missing {s}"
         ),
         other => assert!(html.contains(&other.to_string()), "missing {other}"),
+    }
+}
+
+/// The page explains the reasons that the test books produce in words.
+fn left_out_label(reason: &Value) -> &'static str {
+    match reason.as_str() {
+        Some("no_payee") => "no payee recorded",
+        Some("money_received") => "money received",
+        Some("no_payment") => "no money paid",
+        _ => panic!("no label for {reason}"),
     }
 }
 

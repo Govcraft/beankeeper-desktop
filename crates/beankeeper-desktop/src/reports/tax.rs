@@ -1,5 +1,7 @@
 //! Tax report computation and rendering over the ledger's typed embedding API.
 
+use std::collections::BTreeSet;
+
 use beankeeper::types::Currency;
 use beankeeper_cli::{
     commands::report_tax::{
@@ -104,6 +106,7 @@ impl TaxData {
                     money::ledger(report.summary().threshold()),
                 );
                 vendor_rows(html, report.summary());
+                left_out_rows(html, report.summary());
             }
         }
     }
@@ -171,7 +174,7 @@ fn vendor_rows(html: &mut Markup, summary: &VendorSummary) {
         write_markup!(
             html,
             "<tr><th scope=\"row\">{}</th><td>{}</td><td>{}</td><td>{}</td><td class=\"amount\">{}</td><td>true</td></tr>",
-            &row.payee,
+            payee_label(&row.payee, &row.recorded_payees),
             row.tin.as_deref().unwrap_or("Not recorded"),
             row.payee_address.as_deref().unwrap_or("Not recorded"),
             row.payment_count,
@@ -179,4 +182,65 @@ fn vendor_rows(html: &mut Markup, summary: &VendorSummary) {
         );
     }
     write_markup!(html, "</tbody></table></div>");
+}
+
+fn left_out_rows(html: &mut Markup, summary: &VendorSummary) {
+    if summary.left_out().is_empty() {
+        return;
+    }
+    table_start(
+        html,
+        "Payments not counted",
+        &["Reason", "Payments", "Total"],
+    );
+    for row in summary.left_out_totals() {
+        write_markup!(
+            html,
+            "<tr><th scope=\"row\">{}</th><td>{}</td><td class=\"amount\">{}</td></tr>",
+            row.reason,
+            row.payment_count,
+            money::ledger(row.total()),
+        );
+    }
+    write_markup!(
+        html,
+        "</tbody></table></div><details><summary>Payees and transactions not counted</summary>"
+    );
+    table_start(
+        html,
+        "Payees not counted",
+        &["Payee", "Reason", "Payments", "Total", "Transactions"],
+    );
+    for row in summary.left_out() {
+        write_markup!(
+            html,
+            "<tr><th scope=\"row\">{}</th><td>{}</td><td>{}</td><td class=\"amount\">{}</td><td>{}</td></tr>",
+            payee_label(
+                row.payee.as_deref().unwrap_or("Not recorded"),
+                &row.recorded_payees,
+            ),
+            row.reason,
+            row.payment_count,
+            money::ledger(row.total()),
+            joined(&row.transaction_ids, ", "),
+        );
+    }
+    write_markup!(html, "</tbody></table></div></details>");
+}
+
+/// The payee, with the text on its transactions when that differs.
+fn payee_label(payee: &str, recorded: &BTreeSet<String>) -> String {
+    if recorded.iter().all(|name| name == payee) {
+        payee.into()
+    } else {
+        format!("{payee} (recorded as {})", joined(recorded, "; "))
+    }
+}
+
+fn joined<T: ToString>(values: impl IntoIterator<Item = T>, separator: &str) -> String {
+    values
+        .into_iter()
+        .map(|value| value.to_string())
+        .collect::<Vec<_>>()
+        .join(separator)
 }
