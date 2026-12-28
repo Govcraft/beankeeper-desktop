@@ -479,6 +479,83 @@ fn cli_uses_the_same_import_receipt_and_counts() -> TestResult {
     Ok(())
 }
 
+fn core_lists_skipped_rows(server: &Server, bearer: &str) -> TestResult<bool> {
+    let listing = rpc(request(server, bearer, "tools/list", json!({}), json!({}))?)?;
+    let tool = listing["result"]["tools"]
+        .as_array()
+        .and_then(|tools| tools.iter().find(|tool| tool["name"] == TOOL))
+        .ok_or("missing import tool")?;
+    Ok(tool["inputSchema"]["properties"]
+        .get("import_skipped")
+        .is_some())
+}
+
+#[test]
+fn a_second_identical_purchase_is_named_and_recorded_once_when_confirmed() -> TestResult {
+    let ledger = prepared_ledger()?;
+    let state = tempfile::tempdir()?;
+    let credential = writer(&ledger, "late_purchase_importer")?;
+    let bearer = credential.token().expose_secret();
+    let mut launch = ledger.command();
+    launch
+        .env("BEANKEEPER_DESKTOP_STATE_DIR", state.path())
+        .args(["serve", "--bind", "127.0.0.1:0"]);
+    let server = Server::launch(launch)?;
+    // Core 0.47.0 only counts these rows. Remove this check with the next core.
+    if !core_lists_skipped_rows(&server, bearer)? {
+        return Ok(());
+    }
+    let import = |reference: &str, confirmed: Value| -> TestResult<Value> {
+        let mut args = arguments(reference);
+        args["content"] = json!("date,description,amount\n2026-02-27,Coffee,-4.50\n");
+        if !confirmed.is_null() {
+            args["import_skipped"] = json!([confirmed]);
+        }
+        let response = rpc(request(
+            &server,
+            bearer,
+            "tools/call",
+            json!({"name":TOOL,"arguments":args}),
+            json!({}),
+        )?)?;
+        Ok(response["result"].clone())
+    };
+
+    import("february", Value::Null)?;
+    let skipped = import("march", Value::Null)?;
+    let text = skipped["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(text.contains("\"Coffee\" -4.50 USD"), "{skipped}");
+    let key = &skipped["structuredContent"]["skipped_rows"][0]["import_key"];
+    let recorded = import("march-coffee", key.clone())?;
+    assert_eq!(
+        recorded["structuredContent"]["counts"]["recorded"], 1,
+        "{recorded}"
+    );
+    let again = import("march-again", key.clone())?;
+    assert_eq!(
+        again["structuredContent"]["counts"]["recorded"], 0,
+        "{again}"
+    );
+
+    let file = state.path().join("march.csv");
+    std::fs::write(&file, "date,description,amount\n2026-02-27,Coffee,-4.50\n")?;
+    let bank = ["--book", "acme", "--bank", "1010", "--suspense", "3150"];
+    let source = ["--currency", "USD", "--statement-format", "csv"];
+    let output = ledger
+        .command()
+        .env("BEANKEEPER_DESKTOP_STATE_DIR", state.path())
+        .env("BK_AGENT_TOKEN", bearer)
+        .args(["import", "--reference", "march-cli"])
+        .args(bank)
+        .args(source)
+        .arg(file)
+        .output()?;
+    let text = String::from_utf8(output.stdout)?;
+    assert!(text.contains("--import-skipped"), "{text}");
+    assert!(text.contains("like transaction"), "{text}");
+    Ok(())
+}
+
 #[test]
 fn read_only_desktop_does_not_advertise_or_accept_uploads() -> TestResult {
     let ledger = prepared_ledger()?;

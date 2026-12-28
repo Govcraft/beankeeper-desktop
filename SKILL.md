@@ -803,6 +803,14 @@ count the `created` and `preexisting` rows and use `txn_show` to find new entrie
 posted to suspense. Report any pending proposals separately. Offer the returned
 receipt and Desktop undo link for a direct import.
 
+If the result has `skipped_rows`, do not report only a count. Each of those rows
+has the date, description and amount of a transaction already in the books and
+no bank reference. It is a repeat from an overlapping file or a separate
+purchase, and only the owner can tell. Name the rows and ask. When one file
+repeats a period that was imported before, ask about its rows as a group. For
+each separate purchase, import the same statement again with a new `reference`
+and the row's `import_key` in `import_skipped`. This records it once.
+
 [Statement imports from chat and the CLI](docs/statement-imports.md)
 
 ### Match a statement to the books
