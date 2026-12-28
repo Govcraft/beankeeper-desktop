@@ -88,7 +88,8 @@ page asks for a year or range before computing a report.
 Trends support `metric=spending` (default) or `metric=net-worth`, and
 `period=month` (default), `quarter` or `year`. Cash flow uses upstream's cash-name
 inference, or a single explicit `cash_account` code. The 1099 minimum `threshold`
-is in major units, defaults to `600`, and accepts `0` to include every payee.
+is in major units and accepts `0` to include every payee. It defaults to `600` for a
+period that ends by 2025 and `2000` from 2026, as the CLI does.
 
 Reconciliation requires an `account` code, selected from the company's accounts.
 `mode=bank` is the default; `mode=settlement` requires a nonempty `statement` and

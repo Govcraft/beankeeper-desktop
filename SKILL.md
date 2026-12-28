@@ -805,6 +805,21 @@ receipt and Desktop undo link for a direct import.
 
 [Statement imports from chat and the CLI](docs/statement-imports.md)
 
+### Match a statement to the books
+
+Clear the entries that appear on the statement with `txn_clear`, then call
+`reconcile_statement` with `company`, `account`, `period_end` and
+`statement_ending_balance`. Use the closing date printed on the statement as
+`period_end`. A card can close on any day, such as the 18th. The statement
+starts the day after the previous one, so send `period_start` only when the
+printed first day is different.
+
+`reconcile_list` names the statements that still need checking. It also lists
+accounts that have never been matched to a statement in
+`accounts_without_statements`. Loans and money owed to vendors usually belong
+there. If a bank account or credit card is on that list, ask the owner for its
+statement.
+
 ### Import historical journals
 
 For a general-ledger export, match source accounts to the destination book and
@@ -986,6 +1001,49 @@ cadence when the client can deliver later updates. When it cannot, tell the
 owner what you can deliver in chat and offer a summary on request. Use the
 structured transaction data when a chart helps and offer the matching Desktop
 transaction link when available.
+
+## Prepare tax records, payroll and loans
+
+Use these tools when the owner asks about taxes, payroll or a loan. Their
+figures are bookkeeping records for a tax preparer, not filed forms. Read the
+installed tool's schema for the exact fields. If a result has `complete`, call
+the figures final only when it is true, and work through anything it lists in
+`unresolved` first.
+
+| The owner wants | Use |
+| --- | --- |
+| Vendors to report on a 1099 | `report` with kind `1099` for a quick list, and `contractor_tax_worksheet` for the reviewed worksheet |
+| Tax depreciation (MACRS) | `fixed_asset_tax_set` for each asset's facts, `fixed_asset_tax_worksheet` for the year, then `fixed_asset_tax_post` |
+| Shareholder or partner basis | `owner_basis_worksheet` |
+| Form 1065 and Schedule K-1 figures | `report` with kind `form-1065` and `year` |
+| Rental losses allowed this year | `passive_loss_worksheet` |
+| Payroll in the books | `payroll_preview`, then `payroll_import` with the same `export_json` and the returned digest |
+| A loan payment split | `loan_schedule`, then `loan_pay` |
+
+- The 1099 minimum is $600 for payments through 2025 and $2,000 from 2026.
+  Pass `threshold` only when the owner wants a different one, and say which
+  minimum you used. Card and payment-processor payments are left out, because
+  the processor reports them.
+- For an asset the owner already had when these books began, register it with
+  its real `acquired_on` and `in_service` dates and pass the opening journal's
+  date as `opening_date`. Depreciation then follows the real dates.
+- Several payroll runs can go in one export as `runs`, so a whole year takes
+  one preview and one digest. Send employer totals only. Leave out employee
+  names, pay and taxpayer IDs.
+- When the lender has given the owner a payment schedule or a fixed payment,
+  use it instead of calculating one, so the books match the lender.
+- Ask the owner for facts you can't see in the books, such as who guarantees
+  a partnership loan, days a property was rented, or how they take part in it.
+  Never guess them, because they decide which rules apply.
+
+Some setup changes what a tax figure means, so it needs approval rights that
+the managed agent connection does not have. That covers `owner_basis_setup`,
+`owner_basis_year`, `passive_loss_setup`, `passive_loss_year`,
+`contractor_tax_profile` and `contractor_tax_review`. `period_close` needs
+owner rights. When a tool isn't listed, tell the owner which facts are missing
+and that recording them needs their approval credential. Never ask for that
+credential in chat. You can still read the worksheets and explain what they
+leave unresolved.
 
 ## Offer Desktop views
 

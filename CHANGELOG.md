@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Tell your agent how to prepare tax records, payroll and loan payments, and how to match a statement that closes on any day of the month.
+- Start the 1099 page at the IRS minimum for the year, $600 through 2025 and $2,000 from 2026, as `bk report 1099` does.
+
 ## [1.5.0] - 2026-12-26
 
 - Adopt Beankeeper Core 0.47.0. The ledger schema advances to 61.

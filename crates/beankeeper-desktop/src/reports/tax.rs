@@ -1,10 +1,11 @@
 //! Tax report computation and rendering over the ledger's typed embedding API.
 
-use beankeeper::types::{Currency, Money};
+use beankeeper::types::Currency;
 use beankeeper_cli::{
     commands::report_tax::{
-        ScheduleRow, ScheduleSummary, TaxReport, VendorSummary, VendorThreshold, build_schedule_c,
-        build_vendors, render_schedule_c_csv, render_vendors_csv,
+        FilingYear, ScheduleRow, ScheduleSummary, TaxReport, VendorMinimum, VendorSummary,
+        VendorThreshold, build_schedule_c, build_vendors, render_schedule_c_csv,
+        render_vendors_csv,
     },
     db::{Db, companies::CompanySlug},
 };
@@ -47,16 +48,16 @@ impl TaxData {
                 .map(Self::Schedule)
                 .map_err(report_error),
             TaxKind::Vendor => {
-                let threshold = match threshold {
-                    Some(value) => value
+                let threshold = if let Some(value) = threshold {
+                    let money = value
                         .money(currency)
-                        .map_err(|error| ViewError::Invalid(error.0))?,
-                    None => Money::from_minor(
-                        600 * 10_i128.pow(u32::from(currency.minor_units())),
-                        currency,
-                    ),
-                };
-                let threshold = VendorThreshold::new(threshold).map_err(report_error)?;
+                        .map_err(|error| ViewError::Invalid(error.0))?;
+                    VendorThreshold::new(money)
+                } else {
+                    let year = FilingYear::from_period_end(period.to());
+                    VendorThreshold::try_from((VendorMinimum::from(year), currency))
+                }
+                .map_err(report_error)?;
                 build_vendors(db, company.as_str(), period, threshold)
                     .map(Self::Vendor)
                     .map_err(report_error)

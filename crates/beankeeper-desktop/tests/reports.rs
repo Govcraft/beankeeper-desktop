@@ -58,6 +58,15 @@ const FIXTURE_POSTINGS: &[FixturePosting] = &[
     ),
     (
         "acme",
+        "2026-02-12",
+        "MXN",
+        "5000",
+        "1000",
+        123_456,
+        "sched-c:18",
+    ),
+    (
+        "acme",
         "2025-01-10",
         "USD",
         "1000",
@@ -578,6 +587,30 @@ fn every_report_matches_cli_json_and_url_filters_restore_the_rendered_results() 
         }
     }
     assert_eq!(before, fingerprint(&ledger.db()?)?);
+    Ok(())
+}
+
+#[test]
+fn vendor_minimum_defaults_to_the_irs_amount_for_the_year() -> TestResult {
+    let ledger = fixture()?;
+    let mut server = Server::start(&ledger, &["serve"], None)?;
+    server.pair()?;
+    for (year, minimum) in [("2025", 60_000), ("2026", 200_000)] {
+        let (from, to) = (format!("{year}-01-01"), format!("{year}-12-31"));
+        let args = ["1099", "--from", &from, "--to", &to, "--currency", "USD"];
+        let expected: Value = serde_json::from_str(&cli_report(&ledger, &args, "json")?)?;
+        let actual: Value = server
+            .client
+            .get(format!(
+                "{}/reports/1099?company=acme&currency=USD&from={from}&to={to}&format=json",
+                server.base
+            ))
+            .send()?
+            .error_for_status()?
+            .json()?;
+        assert_eq!(actual, expected["data"], "{year}");
+        assert_eq!(actual["threshold"], minimum, "{year}");
+    }
     Ok(())
 }
 
