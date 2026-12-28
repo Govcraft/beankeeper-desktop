@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Tell your agent how to prepare tax records, payroll and loan payments, and how to match a statement that closes on any day of the month.
+- Start the 1099 page at the IRS minimum for the year, $600 through 2025 and $2,000 from 2026, as `bk report 1099` does.
+- List the payments the 1099 page does not count, with the reason and total for each, so you can spot a missing vendor.
 - Name each imported row that was skipped because a transaction with the same date, description and amount is already in the books, so a second identical purchase is no longer lost behind a count. After you confirm it, your agent imports it with `import_skipped`, and `bk import` accepts `--import-skipped KEY`. Overlapping files still never record a purchase twice.
 
 ## [1.5.0] - 2026-12-26

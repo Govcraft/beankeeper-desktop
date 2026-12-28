@@ -88,7 +88,8 @@ page asks for a year or range before computing a report.
 Trends support `metric=spending` (default) or `metric=net-worth`, and
 `period=month` (default), `quarter` or `year`. Cash flow uses upstream's cash-name
 inference, or a single explicit `cash_account` code. The 1099 minimum `threshold`
-is in major units, defaults to `600`, and accepts `0` to include every payee.
+is in major units and accepts `0` to include every payee. It defaults to `600` for a
+period that ends by 2025 and `2000` from 2026, as the CLI does.
 
 Reconciliation requires an `account` code, selected from the company's accounts.
 `mode=bank` is the default; `mode=settlement` requires a nonempty `statement` and
@@ -112,7 +113,9 @@ Schedule C and 1099 screens explicitly state: **Bookkeeping summary only. Not
 tax advice; not a filed form.** They do not generate or file IRS forms. Schedule C
 includes mapped lines, unmapped tags and untagged revenue/expenses. Vendor output
 retains upstream's payee metadata and threshold rules, including errors for
-conflicting metadata.
+conflicting metadata. The 1099 page also totals the payments it does not count by
+reason, and lists their payees and transaction IDs below that. The CSV download
+has only the vendors; the JSON download has everything.
 
 Examples after pairing:
 

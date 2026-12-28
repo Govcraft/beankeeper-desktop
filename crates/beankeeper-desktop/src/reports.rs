@@ -710,7 +710,7 @@ fn form(
             }
             Kind::Vendor => html.append(&input(
                 "threshold",
-                "Minimum payee total (major units; default 600)",
+                "Minimum payee total (major units; default 600, or 2000 from 2026)",
                 "text",
                 q.threshold.as_ref(),
             )),
