@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-29
+
+- Adopt Beankeeper Core 0.47.1, which fixes statement imports. The ledger schema stays at 61.
 - Name each imported row that was skipped because a transaction with the same date, description and amount is already in the books, so a second identical purchase is no longer lost behind a count. After you confirm it, your agent imports it with `import_skipped`, and `bk import` accepts `--import-skipped KEY`. Overlapping files still never record a purchase twice.
+- Accept an overlapping statement after a categorization rule was added or changed, instead of refusing the file.
+- Refresh the issuer-signed revocation snapshot.
 
 ## [1.5.0] - 2026-12-26
 

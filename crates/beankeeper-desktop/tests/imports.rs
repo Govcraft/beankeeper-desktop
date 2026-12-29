@@ -479,17 +479,6 @@ fn cli_uses_the_same_import_receipt_and_counts() -> TestResult {
     Ok(())
 }
 
-fn core_lists_skipped_rows(server: &Server, bearer: &str) -> TestResult<bool> {
-    let listing = rpc(request(server, bearer, "tools/list", json!({}), json!({}))?)?;
-    let tool = listing["result"]["tools"]
-        .as_array()
-        .and_then(|tools| tools.iter().find(|tool| tool["name"] == TOOL))
-        .ok_or("missing import tool")?;
-    Ok(tool["inputSchema"]["properties"]
-        .get("import_skipped")
-        .is_some())
-}
-
 #[test]
 fn a_second_identical_purchase_is_named_and_recorded_once_when_confirmed() -> TestResult {
     let ledger = prepared_ledger()?;
@@ -501,10 +490,6 @@ fn a_second_identical_purchase_is_named_and_recorded_once_when_confirmed() -> Te
         .env("BEANKEEPER_DESKTOP_STATE_DIR", state.path())
         .args(["serve", "--bind", "127.0.0.1:0"]);
     let server = Server::launch(launch)?;
-    // Core 0.47.0 only counts these rows. Remove this check with the next core.
-    if !core_lists_skipped_rows(&server, bearer)? {
-        return Ok(());
-    }
     let import = |reference: &str, confirmed: Value| -> TestResult<Value> {
         let mut args = arguments(reference);
         args["content"] = json!("date,description,amount\n2026-02-27,Coffee,-4.50\n");
